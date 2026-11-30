@@ -189,6 +189,39 @@
         </div>
       </div>
 
+      <!-- Instant Composition Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-t-secondary px-0.5">
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="inline-flex items-center gap-1 cursor-pointer">
+            <span class="text-t-muted">出題</span>
+            <select id="training-mode-select" class="bg-transparent text-t-primary focus:outline-none cursor-pointer">
+              <option value="both" selected>フレーズ＋例文</option>
+              <option value="phrase">フレーズのみ</option>
+              <option value="example">例文のみ</option>
+              <option value="ai">AI応用文 (Gemini)</option>
+            </select>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="timer" class="w-3.5 h-3.5 text-accent"></i>
+            <select id="training-timer-select" class="bg-transparent text-t-primary focus:outline-none cursor-pointer">
+              <option value="0">手動</option>
+              <option value="2" selected>2秒</option>
+              <option value="3">3秒</option>
+              <option value="5">5秒</option>
+            </select>
+          </label>
+          <button id="btn-toggle-autoplay" type="button" class="inline-flex items-center gap-1 text-t-primary transition">
+            <i id="autoplay-icon" data-lucide="volume-2" class="w-3.5 h-3.5 text-accent"></i>
+            <span id="autoplay-label">自動音声 ON</span>
+          </button>
+          <button id="btn-generate-ai" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded matte-btn-accent text-[11px] font-semibold transition">
+            <i data-lucide="sparkles" class="w-3 h-3"></i>
+            <span>AIで5問作成</span>
+          </button>
+        </div>
+        <span class="hidden sm:inline text-[11px] text-t-muted">Space: 答え / 1: もう一度 / 2: 習得済</span>
+      </div>
+
       <div id="training-card-container" class="matte-card rounded-lg p-6 sm:p-8"></div>
     </section>
 
@@ -482,6 +515,10 @@
     let trainingQueue = [];
     let trainingIndex = 0;
     let isAnswerRevealed = false;
+    let autoPlayEnabled = true;
+    let countdownInterval = null;
+    let aiDrills = [];
+    let isGeneratingAi = false;
     let statusChart = null;
     let categoryChart = null;
     let pendingDeleteId = null;
@@ -661,19 +698,60 @@
       if (categories.includes(prevDict)) dictFilter.value = prevDict;
     }
 
+    function clearTrainingTimer() {
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      }
+    }
+
     function buildTrainingQueue(forceShuffle = false) {
+      clearTrainingTimer();
       const catFilter = document.getElementById('training-category-filter').value;
       const sortMode = document.getElementById('training-sort-select').value;
-      let pool = phrases.filter((p) => p.status !== '習得済');
+      const quizMode = document.getElementById('training-mode-select')?.value || 'both';
+      const aiBtn = document.getElementById('btn-generate-ai');
+      if (aiBtn) aiBtn.classList.toggle('hidden', quizMode !== 'ai');
+
+      if (quizMode === 'ai') {
+        trainingQueue = aiDrills.map((d, idx) => ({
+          id: 'ai_' + idx,
+          quizType: 'ai',
+          category: 'AI応用文',
+          status: 'AI生成',
+          review_count: 0,
+          promptText: d.japanese,
+          answerText: d.english,
+          used_phrase: d.used_phrase || '',
+          note: d.note || ''
+        }));
+        trainingIndex = 0;
+        isAnswerRevealed = false;
+        return;
+      }
+
+      let base = phrases.filter((p) => p.status !== '習得済');
       if (catFilter !== 'ALL') {
-        pool = pool.filter((p) => p.category === catFilter);
+        base = base.filter((p) => p.category === catFilter);
       }
 
       if (sortMode === 'least_reviewed' && !forceShuffle) {
-        pool.sort((a, b) => (a.review_count || 0) - (b.review_count || 0));
+        base.sort((a, b) => (a.review_count || 0) - (b.review_count || 0));
       } else if (sortMode === 'newest' && !forceShuffle) {
-        pool.reverse();
-      } else {
+        base.reverse();
+      }
+
+      let pool = [];
+      base.forEach((p) => {
+        if (quizMode === 'phrase' || quizMode === 'both') {
+          pool.push({ ...p, quizType: 'phrase', promptText: p.japanese, answerText: p.english });
+        }
+        if ((quizMode === 'example' || quizMode === 'both') && p.example_en && p.example_jp) {
+          pool.push({ ...p, quizType: 'example', promptText: p.example_jp, answerText: p.example_en });
+        }
+      });
+
+      if (sortMode === 'random' || forceShuffle) {
         for (let i = pool.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -684,6 +762,48 @@
       isAnswerRevealed = false;
     }
 
+    function requestAiDrills() {
+      if (isGeneratingAi) return;
+      const catFilter = document.getElementById('training-category-filter').value;
+      let sourcePool = phrases.filter((p) => p.status !== '習得済');
+      if (sourcePool.length === 0) sourcePool = phrases.slice();
+      if (catFilter !== 'ALL') {
+        const filtered = sourcePool.filter((p) => p.category === catFilter);
+        if (filtered.length > 0) sourcePool = filtered;
+      }
+      if (sourcePool.length === 0) {
+        showToast('フレーズを1件以上登録してください');
+        return;
+      }
+
+      isGeneratingAi = true;
+      renderTraining();
+
+      const onSuccess = (drills) => {
+        isGeneratingAi = false;
+        aiDrills = Array.isArray(drills) ? drills : [];
+        buildTrainingQueue(false);
+        renderTraining();
+        showToast(`AI応用文を ${aiDrills.length}問 作成しました`);
+      };
+      const onFailure = (err) => {
+        isGeneratingAi = false;
+        renderTraining();
+        showToast('AI生成エラー: ' + (err.message || err));
+      };
+
+      const compactPool = sourcePool.map((p) => ({ japanese: p.japanese, english: p.english }));
+      if (isGasEnv) {
+        google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).generateAiDrills(compactPool);
+      } else if (hasApiConfig()) {
+        fetchGasPost('generateAiDrills', { phrases: compactPool }).then(onSuccess).catch(onFailure);
+      } else {
+        isGeneratingAi = false;
+        showToast('GAS API設定からスプレッドシートに接続してください');
+        renderTraining();
+      }
+    }
+
     function statusTextStyle(status) {
       if (status === '習得済') return 'color: var(--status-mastered);';
       if (status === '練習中') return 'color: var(--accent);';
@@ -691,11 +811,41 @@
     }
 
     function renderTraining() {
+      clearTrainingTimer();
       const container = document.getElementById('training-card-container');
       const badge = document.getElementById('training-progress-badge');
+      const quizMode = document.getElementById('training-mode-select')?.value || 'both';
+
+      if (isGeneratingAi) {
+        badge.textContent = '...';
+        container.innerHTML = `
+          <div class="py-10 text-center space-y-3">
+            <div class="w-7 h-7 mx-auto border-2 border-t-transparent rounded-full animate-spin" style="border-color: var(--accent); border-top-color: transparent;"></div>
+            <p class="text-xs text-t-secondary">登録フレーズを使って Gemini が問題を作成中...</p>
+          </div>
+        `;
+        return;
+      }
 
       if (trainingQueue.length === 0) {
         badge.textContent = '0 / 0';
+        if (quizMode === 'ai') {
+          container.innerHTML = `
+            <div class="text-center py-10 space-y-4">
+              <div class="space-y-1.5">
+                <p class="text-sm font-semibold text-t-primary">AI応用文（瞬間英作文）</p>
+                <p class="text-xs text-t-muted">登録されているフレーズを組み合わせて、毎回新しい会話問題を作成します。</p>
+              </div>
+              <button id="btn-empty-ai-gen" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 matte-btn-accent text-xs font-semibold rounded-md transition">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>AIで5問を作成する</span>
+              </button>
+            </div>
+          `;
+          lucide.createIcons();
+          document.getElementById('btn-empty-ai-gen').addEventListener('click', requestAiDrills);
+          return;
+        }
         container.innerHTML = `
           <div class="text-center py-10 space-y-2">
             <p class="text-sm font-semibold text-t-primary">未習得・練習中のフレーズはすべて完了しました</p>
@@ -708,19 +858,29 @@
       if (trainingIndex >= trainingQueue.length) trainingIndex = 0;
       const item = trainingQueue[trainingIndex];
       badge.textContent = `${trainingIndex + 1} / ${trainingQueue.length}`;
+      const typeLabel = item.quizType === 'ai' ? 'AI応用文' : (item.quizType === 'example' ? '例文' : 'フレーズ');
 
       if (!isAnswerRevealed) {
+        const timerSec = parseInt(document.getElementById('training-timer-select')?.value || '0', 10);
         container.innerHTML = `
           <div class="space-y-8">
             <div class="flex items-center justify-between text-xs text-t-muted">
-              <span>${escapeHtml(item.category)}</span>
-              <span><span style="${statusTextStyle(item.status)}">${escapeHtml(item.status)}</span> ・ 復習 ${item.review_count}回</span>
+              <span>${escapeHtml(item.category)} ・ <span class="text-accent">${typeLabel}</span></span>
+              ${item.quizType === 'ai' ? `<span>Gemini 生成</span>` : `<span><span style="${statusTextStyle(item.status)}">${escapeHtml(item.status)}</span> ・ 復習 ${item.review_count}回</span>`}
             </div>
 
-            <div class="py-6 sm:py-10 text-center space-y-2">
-              <p class="text-[11px] text-t-muted">2秒以内に英語で口に出してみましょう</p>
+            ${timerSec > 0 ? `
+              <div class="space-y-1.5">
+                <div class="w-full h-1 rounded-full overflow-hidden" style="background-color: var(--bg-muted);">
+                  <div id="timer-bar" class="h-full transition-all duration-100" style="width: 100%; background-color: var(--accent);"></div>
+                </div>
+                <p id="timer-text" class="text-center text-[11px] text-t-muted">${timerSec}.0秒</p>
+              </div>
+            ` : `<p class="text-center text-[11px] text-t-muted">英語で口に出してみましょう</p>`}
+
+            <div class="py-4 sm:py-8 text-center">
               <h2 class="text-xl sm:text-2xl font-bold text-t-primary leading-relaxed">
-                ${escapeHtml(item.japanese)}
+                ${escapeHtml(item.promptText)}
               </h2>
             </div>
 
@@ -736,11 +896,79 @@
           </div>
         `;
         lucide.createIcons();
+
+        if (timerSec > 0) {
+          let remainingMs = timerSec * 1000;
+          const totalMs = remainingMs;
+          countdownInterval = setInterval(() => {
+            if (activeTab !== 'training' || isAnswerRevealed) {
+              clearTrainingTimer();
+              return;
+            }
+            remainingMs -= 100;
+            const bar = document.getElementById('timer-bar');
+            const txt = document.getElementById('timer-text');
+            if (bar) bar.style.width = `${Math.max(0, (remainingMs / totalMs) * 100)}%`;
+            if (txt) txt.textContent = `${Math.max(0, remainingMs / 1000).toFixed(1)}秒`;
+            if (remainingMs <= 0) {
+              clearTrainingTimer();
+              isAnswerRevealed = true;
+              renderTraining();
+            }
+          }, 100);
+        }
+
         document.getElementById('btn-reveal-answer').addEventListener('click', () => {
+          clearTrainingTimer();
           isAnswerRevealed = true;
           renderTraining();
         });
         document.getElementById('btn-skip-next').addEventListener('click', () => {
+          clearTrainingTimer();
+          trainingIndex = (trainingIndex + 1) % trainingQueue.length;
+          isAnswerRevealed = false;
+          renderTraining();
+        });
+      } else if (item.quizType === 'ai') {
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between text-xs text-t-muted">
+              <span>${escapeHtml(item.category)} ・ <span class="text-accent">AI応用文</span></span>
+              <span>使用フレーズ: ${escapeHtml(item.used_phrase)}</span>
+            </div>
+
+            <p class="text-sm text-t-secondary">${escapeHtml(item.promptText)}</p>
+
+            <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
+              <p class="text-lg sm:text-xl font-bold text-t-primary leading-snug">
+                ${escapeHtml(item.answerText)}
+              </p>
+              <button id="btn-speak-main" type="button" class="shrink-0 w-9 h-9 rounded-md matte-btn-muted text-accent flex items-center justify-center transition" title="音声再生">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            ${item.note ? `<p class="text-xs text-t-muted pt-1">${escapeHtml(item.note)}</p>` : ''}
+
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+              <button id="btn-ai-regen" type="button" class="py-2.5 matte-btn-muted text-xs sm:text-sm font-medium rounded-md transition flex items-center justify-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-accent"></i>
+                <span>新しい5問</span>
+              </button>
+              <button id="btn-ai-next" type="button" class="py-2.5 matte-btn-accent text-xs sm:text-sm font-semibold rounded-md transition flex items-center justify-center gap-1.5">
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                <span>次の問題へ</span>
+              </button>
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+        const btnSpeakMain = document.getElementById('btn-speak-main');
+        btnSpeakMain.addEventListener('click', () => speakEnglish(item.answerText, btnSpeakMain));
+        if (autoPlayEnabled) speakEnglish(item.answerText, btnSpeakMain);
+
+        document.getElementById('btn-ai-regen').addEventListener('click', requestAiDrills);
+        document.getElementById('btn-ai-next').addEventListener('click', () => {
           trainingIndex = (trainingIndex + 1) % trainingQueue.length;
           isAnswerRevealed = false;
           renderTraining();
@@ -749,7 +977,7 @@
         container.innerHTML = `
           <div class="space-y-5">
             <div class="flex items-center justify-between text-xs text-t-muted">
-              <span>${escapeHtml(item.category)}</span>
+              <span>${escapeHtml(item.category)} ・ <span class="text-accent">${typeLabel}</span></span>
               <div class="flex items-center gap-2">
                 <select id="quick-edit-status" class="text-xs matte-input rounded px-2 py-1">
                   <option value="未習得" ${item.status === '未習得' ? 'selected' : ''}>未習得</option>
@@ -760,24 +988,35 @@
               </div>
             </div>
 
-            <p class="text-sm text-t-secondary">${escapeHtml(item.japanese)}</p>
+            <p class="text-sm text-t-secondary">${escapeHtml(item.promptText)}</p>
 
             <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
               <p class="text-lg sm:text-xl font-bold text-t-primary leading-snug">
-                ${escapeHtml(item.english)}
+                ${escapeHtml(item.answerText)}
               </p>
               <button id="btn-speak-main" type="button" class="shrink-0 w-9 h-9 rounded-md matte-btn-muted text-accent flex items-center justify-center transition" title="音声再生">
                 <i data-lucide="volume-2" class="w-4 h-4"></i>
               </button>
             </div>
 
-            ${item.example_en ? `
+            ${item.quizType === 'phrase' && item.example_en ? `
             <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
               <div class="space-y-1">
                 <p class="text-sm text-t-primary leading-relaxed"><span class="text-[11px] text-accent mr-1.5">e.g.</span>${escapeHtml(item.example_en)}</p>
                 ${item.example_jp ? `<p class="text-xs text-t-muted">${escapeHtml(item.example_jp)}</p>` : ''}
               </div>
               <button id="btn-speak-example" type="button" class="shrink-0 w-8 h-8 rounded-md matte-btn-muted flex items-center justify-center transition" title="例文を再生">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            ` : ''}
+            ${item.quizType === 'example' ? `
+            <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
+              <div class="space-y-0.5">
+                <p class="text-xs text-t-secondary"><span class="text-[10px] text-accent mr-1.5">核フレーズ</span>${escapeHtml(item.english)}</p>
+                <p class="text-[11px] text-t-muted">${escapeHtml(item.japanese)}</p>
+              </div>
+              <button id="btn-speak-example" type="button" class="shrink-0 w-8 h-8 rounded-md matte-btn-muted flex items-center justify-center transition" title="フレーズを再生">
                 <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -805,11 +1044,15 @@
         lucide.createIcons();
 
         const btnSpeakMain = document.getElementById('btn-speak-main');
-        btnSpeakMain.addEventListener('click', () => speakEnglish(item.english, btnSpeakMain));
+        btnSpeakMain.addEventListener('click', () => speakEnglish(item.answerText, btnSpeakMain));
+        if (autoPlayEnabled) {
+          speakEnglish(item.answerText, btnSpeakMain);
+        }
 
         const btnSpeakEx = document.getElementById('btn-speak-example');
         if (btnSpeakEx) {
-          btnSpeakEx.addEventListener('click', () => speakEnglish(item.example_en, btnSpeakEx));
+          const subAudio = item.quizType === 'example' ? item.english : item.example_en;
+          btnSpeakEx.addEventListener('click', () => speakEnglish(subAudio, btnSpeakEx));
         }
 
         document.getElementById('quick-edit-status').addEventListener('change', (e) => {
@@ -857,8 +1100,9 @@
     }
 
     function advanceTraining(removeFromQueue) {
-      if (removeFromQueue) {
-        trainingQueue.splice(trainingIndex, 1);
+      const currentItem = trainingQueue[trainingIndex];
+      if (removeFromQueue && currentItem) {
+        trainingQueue = trainingQueue.filter((q) => q.id !== currentItem.id);
         if (trainingIndex >= trainingQueue.length) trainingIndex = 0;
         showToast('習得済にしました');
       } else {
@@ -1049,6 +1293,7 @@
     }
 
     function switchTab(tab) {
+      clearTrainingTimer();
       activeTab = tab;
       ['training', 'dictionary', 'add', 'dashboard'].forEach((t) => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
@@ -1249,6 +1494,50 @@
       document.getElementById('training-category-filter').addEventListener('change', () => {
         buildTrainingQueue(false);
         renderTraining();
+      });
+
+      document.getElementById('training-mode-select').addEventListener('change', () => {
+        buildTrainingQueue(false);
+        renderTraining();
+      });
+
+      document.getElementById('training-timer-select').addEventListener('change', () => {
+        isAnswerRevealed = false;
+        renderTraining();
+      });
+
+      document.getElementById('btn-toggle-autoplay').addEventListener('click', () => {
+        autoPlayEnabled = !autoPlayEnabled;
+        document.getElementById('autoplay-label').textContent = autoPlayEnabled ? '自動音声 ON' : '自動音声 OFF';
+        const icon = document.getElementById('autoplay-icon');
+        icon.setAttribute('data-lucide', autoPlayEnabled ? 'volume-2' : 'volume-x');
+        icon.classList.toggle('text-accent', autoPlayEnabled);
+        icon.classList.toggle('text-t-muted', !autoPlayEnabled);
+        lucide.createIcons();
+      });
+
+      document.getElementById('btn-generate-ai').addEventListener('click', requestAiDrills);
+
+      document.addEventListener('keydown', (e) => {
+        if (activeTab !== 'training') return;
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!isAnswerRevealed) {
+            const btn = document.getElementById('btn-reveal-answer');
+            if (btn) btn.click();
+          } else {
+            const btn = document.getElementById('btn-speak-main');
+            if (btn) btn.click();
+          }
+        } else if (isAnswerRevealed && e.key === '1') {
+          const btn = document.getElementById('btn-mark-practicing') || document.getElementById('btn-ai-regen');
+          if (btn) btn.click();
+        } else if (isAnswerRevealed && e.key === '2') {
+          const btn = document.getElementById('btn-mark-mastered') || document.getElementById('btn-ai-next');
+          if (btn) btn.click();
+        }
       });
 
       document.getElementById('dict-search').addEventListener('input', renderDictionary);
