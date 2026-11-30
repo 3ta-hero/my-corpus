@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyCorpus - 英会話専用・自作単語帳</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Hiragino Kaku Gothic ProN', 'Meiryo', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-page: #111113;
+      --bg-card: #19191c;
+      --bg-input: #111113;
+      --bg-muted: #27272a;
+      --bg-muted-hover: #3f3f46;
+      --border-color: #27272a;
+      --text-primary: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+      --accent: #e07a38;
+      --accent-hover: #c9692b;
+      --status-mastered: #34d399;
+    }
+
+    html.theme-light {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-input: #f1f5f9;
+      --bg-muted: #e2e8f0;
+      --bg-muted-hover: #cbd5e1;
+      --border-color: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --status-mastered: #059669;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .matte-surface {
+      background-color: var(--bg-page);
+      border-color: var(--border-color);
+    }
+
+    .matte-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+    }
+
+    .matte-input {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+    }
+    .matte-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .matte-btn-muted {
+      background-color: var(--bg-muted);
+      color: var(--text-primary);
+    }
+    .matte-btn-muted:hover {
+      background-color: var(--bg-muted-hover);
+    }
+
+    .matte-btn-accent {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+    .matte-btn-accent:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .text-accent { color: var(--accent); }
+    .text-t-primary { color: var(--text-primary); }
+    .text-t-secondary { color: var(--text-secondary); }
+    .text-t-muted { color: var(--text-muted); }
+    .border-t-line { border-color: var(--border-color); }
+
+    .speak-pulse {
+      opacity: 0.55;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 matte-surface border-b border-t-line">
+    <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <h1 class="text-base font-bold tracking-tight text-t-primary">
+        My<span class="text-accent">Corpus</span>
+      </h1>
+
+      <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <label class="inline-flex items-center gap-1 text-xs text-t-secondary cursor-pointer">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5 text-t-secondary"></i>
+          <select id="speech-rate-select" class="bg-transparent text-t-primary focus:outline-none cursor-pointer">
+            <option value="0.8">0.8x</option>
+            <option value="1.0" selected>1.0x</option>
+            <option value="1.15">1.15x</option>
+          </select>
+        </label>
+
+        <button id="btn-toggle-theme" type="button" title="テーマ切替（黒×オレンジ / 白×水色）" class="p-1.5 text-t-secondary hover:text-t-primary transition">
+          <i id="theme-icon" data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+
+        <button id="btn-api-settings" type="button" title="GAS API設定・トークン変更" class="p-1.5 text-t-secondary hover:text-t-primary transition">
+          <i data-lucide="key-round" class="w-4 h-4"></i>
+        </button>
+
+        <button id="btn-sync-sheet" type="button" title="スプレッドシートと再同期" class="p-1.5 text-t-secondary hover:text-t-primary transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+
+        <button id="btn-top-add" type="button" class="inline-flex items-center gap-1 text-xs font-semibold matte-btn-accent rounded-md px-3 py-1.5 transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Add</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 pt-6 pb-24">
+
+    <!-- Loading Screen -->
+    <div id="loading-overlay" class="matte-card rounded-lg p-10 text-center space-y-3">
+      <div class="w-7 h-7 mx-auto border-2 border-t-transparent rounded-full animate-spin" style="border-color: var(--accent); border-top-color: transparent;"></div>
+      <p class="text-xs text-t-secondary">データを読み込んでいます...</p>
+    </div>
+
+    <!-- View 1: Training -->
+    <section id="view-training" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-t-secondary">
+        <span id="training-progress-badge" class="font-medium text-t-primary">0 / 0</span>
+        <div class="flex items-center gap-3 flex-wrap">
+          <select id="training-sort-select" class="bg-transparent text-t-primary focus:outline-none cursor-pointer">
+            <option value="random">ランダム</option>
+            <option value="least_reviewed">復習が少ない順</option>
+            <option value="newest">新しい順</option>
+          </select>
+          <select id="training-category-filter" class="bg-transparent text-t-primary focus:outline-none cursor-pointer">
+            <option value="ALL">すべて</option>
+          </select>
+          <button id="btn-shuffle-training" type="button" class="inline-flex items-center gap-1 text-t-primary hover:opacity-80 transition">
+            <i data-lucide="shuffle" class="w-3.5 h-3.5 text-accent"></i>
+            <span>シャッフル</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="training-card-container" class="matte-card rounded-lg p-6 sm:p-8"></div>
+    </section>
+
+    <!-- View 2: Dictionary -->
+    <section id="view-dictionary" class="hidden space-y-4">
+      <div class="space-y-2.5">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-t-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="dict-search" type="text" placeholder="日本語・英語・例文で検索..." class="w-full matte-card rounded-md pl-9 pr-3 py-2 text-sm text-t-primary focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="dict-filter-category" class="matte-card rounded-md px-2.5 py-1.5 text-xs text-t-primary focus:outline-none">
+            <option value="ALL">カテゴリ: すべて</option>
+          </select>
+          <select id="dict-filter-status" class="matte-card rounded-md px-2.5 py-1.5 text-xs text-t-primary focus:outline-none">
+            <option value="ALL">ステータス: すべて</option>
+            <option value="未習得">未習得</option>
+            <option value="練習中">練習中</option>
+            <option value="習得済">習得済</option>
+          </select>
+        </div>
+      </div>
+      <div id="dict-list" class="space-y-5"></div>
+    </section>
+
+    <!-- View 3: Add Phrase -->
+    <section id="view-add" class="hidden">
+      <div class="matte-card rounded-lg p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="text-sm font-semibold text-t-primary">新規フレーズ登録</h2>
+          <button id="btn-open-category-modal" type="button" class="text-xs text-accent hover:underline inline-flex items-center gap-1">
+            <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+            <span>カテゴリ追加</span>
+          </button>
+        </div>
+
+        <form id="add-phrase-form" class="space-y-4">
+          <div>
+            <label for="input-japanese" class="block text-xs text-t-secondary mb-1">
+              言いたい日本語・状況説明 <span class="text-accent">*</span>
+            </label>
+            <textarea id="input-japanese" rows="2" required placeholder="例：ちょっと考えさせてください" class="w-full matte-input rounded-md px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div>
+            <label for="input-english" class="block text-xs text-t-secondary mb-1">
+              正解フレーズ（英語表現） <span class="text-accent">*</span>
+            </label>
+            <div class="flex gap-2">
+              <textarea id="input-english" rows="2" required placeholder="例：Let me think about it for a second." class="flex-1 matte-input rounded-md px-3 py-2 text-sm"></textarea>
+              <button id="btn-preview-speech" type="button" title="発音テスト" class="px-3 matte-btn-muted rounded-md flex items-center justify-center shrink-0 transition">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="input-example-en" class="block text-xs text-t-secondary mb-1">
+              英語例文
+            </label>
+            <textarea id="input-example-en" rows="2" placeholder="例：That's an interesting point. Let me think about it for a second." class="w-full matte-input rounded-md px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div>
+            <label for="input-category" class="block text-xs text-t-secondary mb-1">
+              カテゴリ <span class="text-accent">*</span>
+            </label>
+            <div class="flex gap-2">
+              <select id="input-category" required class="flex-1 matte-input rounded-md px-3 py-2 text-sm"></select>
+              <button id="btn-inline-add-category" type="button" class="px-3 py-2 matte-btn-muted text-xs font-medium rounded-md shrink-0 inline-flex items-center gap-1 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5 text-accent"></i>
+                <span>新規</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="input-example-jp" class="block text-xs text-t-secondary mb-1">
+              例文の日本語訳
+            </label>
+            <textarea id="input-example-jp" rows="2" placeholder="例：興味深い視点ですね。少し考えさせてください。" class="w-full matte-input rounded-md px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div>
+            <label for="input-nuance" class="block text-xs text-t-secondary mb-1">
+              ニュアンス・メモ
+            </label>
+            <textarea id="input-nuance" rows="2" placeholder="例：会話の間を繋ぐ定番表現。" class="w-full matte-input rounded-md px-3 py-2 text-sm"></textarea>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button id="btn-cancel-add" type="button" class="px-4 py-2 text-xs text-t-secondary hover:text-t-primary transition">
+              戻る
+            </button>
+            <button id="btn-submit-add" type="submit" class="px-5 py-2 text-xs font-semibold matte-btn-accent rounded-md transition">
+              スプレッドシートに保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- View 4: Dashboard -->
+    <section id="view-dashboard" class="hidden space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5" id="dashboard-kpis"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="matte-card rounded-lg p-4 sm:p-5">
+          <h3 class="text-xs font-semibold text-t-secondary mb-3">習得ステータス割合</h3>
+          <div class="relative h-72">
+            <canvas id="chart-status"></canvas>
+          </div>
+        </div>
+        <div class="matte-card rounded-lg p-4 sm:p-5">
+          <h3 class="text-xs font-semibold text-t-secondary mb-3">カテゴリ別フレーズ数</h3>
+          <div class="relative h-72">
+            <canvas id="chart-category"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 matte-surface border-t border-t-line">
+    <div class="max-w-3xl mx-auto grid grid-cols-3 h-14">
+      <button type="button" data-tab="training" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-accent">
+        <i data-lucide="zap" class="w-4 h-4"></i>
+        <span class="text-[11px] font-medium">Training</span>
+      </button>
+      <button type="button" data-tab="dictionary" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-t-muted">
+        <i data-lucide="book-open" class="w-4 h-4"></i>
+        <span class="text-[11px] font-medium">Dictionary</span>
+      </button>
+      <button type="button" data-tab="dashboard" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-t-muted">
+        <i data-lucide="pie-chart" class="w-4 h-4"></i>
+        <span class="text-[11px] font-medium">Dashboard</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Edit Phrase Modal -->
+  <div id="modal-edit" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="matte-card rounded-lg max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-t-primary">フレーズの編集</h3>
+        <button id="btn-close-edit-modal" type="button" class="text-t-secondary hover:text-t-primary">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="edit-phrase-form" class="space-y-3">
+        <input type="hidden" id="edit-id" />
+        <div>
+          <label class="block text-xs text-t-secondary mb-1">日本語</label>
+          <textarea id="edit-japanese" rows="2" required class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs text-t-secondary mb-1">英語フレーズ</label>
+          <textarea id="edit-english" rows="2" required class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs text-t-secondary mb-1">英語例文</label>
+          <textarea id="edit-example-en" rows="2" class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs text-t-secondary mb-1">例文日本語訳</label>
+          <textarea id="edit-example-jp" rows="2" class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-t-secondary mb-1">カテゴリ</label>
+            <select id="edit-category" class="w-full matte-input rounded-md px-2.5 py-1.5 text-xs"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-t-secondary mb-1">ステータス</label>
+            <select id="edit-status" class="w-full matte-input rounded-md px-2.5 py-1.5 text-xs">
+              <option value="未習得">未習得</option>
+              <option value="練習中">練習中</option>
+              <option value="習得済">習得済</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-t-secondary mb-1">ニュアンス・メモ</label>
+          <textarea id="edit-nuance" rows="2" class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <button id="btn-delete-in-modal" type="button" class="text-xs text-rose-500 hover:underline inline-flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>削除</span>
+          </button>
+          <div class="flex gap-2">
+            <button id="btn-cancel-edit-modal" type="button" class="px-3 py-1.5 text-xs text-t-secondary hover:text-t-primary">キャンセル</button>
+            <button type="submit" class="px-4 py-1.5 text-xs font-semibold matte-btn-accent rounded-md">更新</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Category Modal -->
+  <div id="modal-category" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="matte-card rounded-lg max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-t-primary">カテゴリの追加</h3>
+        <button id="btn-close-cat-modal" type="button" class="text-t-secondary hover:text-t-primary">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="add-category-form" class="space-y-3">
+        <input id="input-new-category" type="text" required placeholder="新しいカテゴリ名（例：旅行・海外）" class="w-full matte-input rounded-md px-3 py-2 text-sm" />
+        <div class="flex justify-end gap-2">
+          <button id="btn-cancel-cat-modal" type="button" class="px-3 py-1.5 text-xs text-t-secondary hover:text-t-primary">キャンセル</button>
+          <button type="submit" class="px-4 py-1.5 text-xs font-semibold matte-btn-accent rounded-md">追加</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="modal-confirm-delete" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="matte-card rounded-lg max-w-sm w-full p-5 space-y-4">
+      <h3 class="text-sm font-semibold text-t-primary">フレーズを削除しますか？</h3>
+      <p class="text-xs text-t-secondary">スプレッドシートからも削除されます。</p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-delete" type="button" class="px-3 py-1.5 text-xs text-t-secondary hover:text-t-primary">キャンセル</button>
+        <button id="btn-confirm-delete" type="button" class="px-4 py-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-md">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAS API & Token Setup Modal -->
+  <div id="modal-api-settings" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="matte-card rounded-lg max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-t-primary flex items-center gap-1.5">
+          <i data-lucide="key-round" class="w-4 h-4 text-accent"></i>
+          <span>GAS API 接続設定</span>
+        </h3>
+        <button id="btn-close-api-modal" type="button" class="text-t-secondary hover:text-t-primary">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-t-secondary leading-relaxed">
+        スプレッドシートと同期するため、GASのウェブアプリURLと設定したAPIトークン（合言葉）を入力してください。設定はこのブラウザ内にのみ保存されます。
+      </p>
+      <form id="api-settings-form" class="space-y-3">
+        <div>
+          <label for="input-gas-url" class="block text-xs text-t-secondary mb-1">
+            GAS ウェブアプリ URL <span class="text-accent">*</span>
+          </label>
+          <input id="input-gas-url" type="url" required placeholder="https://script.google.com/macros/s/.../exec" class="w-full matte-input rounded-md px-3 py-2 text-xs" />
+        </div>
+        <div>
+          <label for="input-api-token" class="block text-xs text-t-secondary mb-1">
+            API トークン（合言葉） <span class="text-accent">*</span>
+          </label>
+          <input id="input-api-token" type="password" required placeholder="Code.gs の API_TOKEN と同じ文字列" class="w-full matte-input rounded-md px-3 py-2 text-xs" />
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <button id="btn-clear-api-settings" type="button" class="text-xs text-rose-500 hover:underline">
+            設定をクリア
+          </button>
+          <div class="flex gap-2">
+            <button id="btn-cancel-api-modal" type="button" class="px-3 py-1.5 text-xs text-t-secondary hover:text-t-primary">キャンセル</button>
+            <button type="submit" class="px-4 py-1.5 text-xs font-semibold matte-btn-accent rounded-md">保存して接続</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 matte-card text-t-primary text-xs px-4 py-2 rounded-md"></div>
+
+  <script>
+    const isGasEnv = typeof google !== 'undefined' && google.script && google.script.run;
+    const THEME_STORAGE_KEY = 'mycorpus_theme_v1';
+    const GAS_URL_STORAGE_KEY = 'mycorpus_gas_url_v1';
+    const API_TOKEN_STORAGE_KEY = 'mycorpus_api_token_v1';
+
+    // 必要であればここにGASのデプロイURLを初期値として直書きできます（空文字のままなら画面から入力）
+    const DEFAULT_GAS_API_URL = '';
+
+    let phrases = [];
+    let categories = ['日常会話', 'ビジネス・研究', '相槌・つなぎ', '感情・意見'];
+    let weeklySeconds = 0;
+    let unsyncedStudySeconds = 0;
+    let activeTab = 'training';
+    let trainingQueue = [];
+    let trainingIndex = 0;
+    let isAnswerRevealed = false;
+    let statusChart = null;
+    let categoryChart = null;
+    let pendingDeleteId = null;
+
+    function getApiConfig() {
+      let url = DEFAULT_GAS_API_URL;
+      let token = '';
+      try {
+        url = localStorage.getItem(GAS_URL_STORAGE_KEY) || DEFAULT_GAS_API_URL;
+        token = localStorage.getItem(API_TOKEN_STORAGE_KEY) || '';
+      } catch (e) {}
+      return { url: url.trim(), token: token.trim() };
+    }
+
+    function hasApiConfig() {
+      const cfg = getApiConfig();
+      return Boolean(cfg.url && cfg.token);
+    }
+
+    async function fetchGasGet(action) {
+      const { url, token } = getApiConfig();
+      const reqUrl = `${url}?action=${encodeURIComponent(action)}&token=${encodeURIComponent(token)}`;
+      const res = await fetch(reqUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && data.error) {
+        if (data.error === 'Unauthorized') {
+          openApiModal(true);
+          throw new Error('トークンが正しくありません');
+        }
+        throw new Error(data.error);
+      }
+      return data;
+    }
+
+    async function fetchGasPost(action, bodyData = {}) {
+      const { url, token } = getApiConfig();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ token, action, ...bodyData })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && data.error) {
+        if (data.error === 'Unauthorized') {
+          openApiModal(true);
+          throw new Error('トークンが正しくありません');
+        }
+        throw new Error(data.error);
+      }
+      return data;
+    }
+
+    function openApiModal(isRequired = false) {
+      const { url, token } = getApiConfig();
+      document.getElementById('input-gas-url').value = url;
+      document.getElementById('input-api-token').value = token;
+      const canClose = hasApiConfig() && !isRequired;
+      document.getElementById('btn-close-api-modal').classList.toggle('hidden', !canClose);
+      document.getElementById('btn-cancel-api-modal').classList.toggle('hidden', !canClose);
+      document.getElementById('modal-api-settings').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeApiModal() {
+      document.getElementById('modal-api-settings').classList.add('hidden');
+    }
+
+    function isLightTheme() {
+      return document.documentElement.classList.contains('theme-light');
+    }
+
+    function applyTheme(themeName) {
+      const isLight = themeName === 'light';
+      document.documentElement.classList.toggle('theme-light', isLight);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
+      } catch (e) {}
+
+      const iconEl = document.getElementById('theme-icon');
+      if (iconEl) {
+        iconEl.setAttribute('data-lucide', isLight ? 'moon' : 'sun');
+        lucide.createIcons();
+      }
+      if (activeTab === 'dashboard') {
+        renderDashboard();
+      }
+    }
+
+    function loadTheme() {
+      let saved = 'dark';
+      try {
+        saved = localStorage.getItem(THEME_STORAGE_KEY) || 'dark';
+      } catch (e) {}
+      applyTheme(saved);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDuration(sec) {
+      const m = Math.floor(sec / 60);
+      const h = Math.floor(m / 60);
+      const remM = m % 60;
+      if (h > 0) return `${h}時間${remM}分`;
+      return `${m}分`;
+    }
+
+    function speakEnglish(text, btnEl) {
+      if (!text || !text.trim()) return;
+      if (!('speechSynthesis' in window)) {
+        showToast('このブラウザは音声読み上げに対応していません');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      const rateSelect = document.getElementById('speech-rate-select');
+      utter.rate = rateSelect ? parseFloat(rateSelect.value) : 1.0;
+
+      const voices = window.speechSynthesis.getVoices();
+      const enVoice = voices.find((v) => v.lang === 'en-US' && v.localService)
+        || voices.find((v) => v.lang.startsWith('en-US'))
+        || voices.find((v) => v.lang.startsWith('en'));
+      if (enVoice) utter.voice = enVoice;
+
+      if (btnEl) {
+        btnEl.classList.add('speak-pulse');
+        utter.onend = () => btnEl.classList.remove('speak-pulse');
+        utter.onerror = () => btnEl.classList.remove('speak-pulse');
+      }
+      window.speechSynthesis.speak(utter);
+    }
+
+    function syncCategorySelects() {
+      const trainingFilter = document.getElementById('training-category-filter');
+      const dictFilter = document.getElementById('dict-filter-category');
+      const addSelect = document.getElementById('input-category');
+      const editSelect = document.getElementById('edit-category');
+
+      const prevTrain = trainingFilter.value;
+      const prevDict = dictFilter.value;
+
+      trainingFilter.innerHTML = '<option value="ALL">すべて</option>';
+      dictFilter.innerHTML = '<option value="ALL">カテゴリ: すべて</option>';
+      addSelect.innerHTML = '';
+      editSelect.innerHTML = '';
+
+      categories.forEach((cat) => {
+        trainingFilter.add(new Option(cat, cat));
+        dictFilter.add(new Option(cat, cat));
+        addSelect.add(new Option(cat, cat));
+        editSelect.add(new Option(cat, cat));
+      });
+
+      if (categories.includes(prevTrain)) trainingFilter.value = prevTrain;
+      if (categories.includes(prevDict)) dictFilter.value = prevDict;
+    }
+
+    function buildTrainingQueue(forceShuffle = false) {
+      const catFilter = document.getElementById('training-category-filter').value;
+      const sortMode = document.getElementById('training-sort-select').value;
+      let pool = phrases.filter((p) => p.status !== '習得済');
+      if (catFilter !== 'ALL') {
+        pool = pool.filter((p) => p.category === catFilter);
+      }
+
+      if (sortMode === 'least_reviewed' && !forceShuffle) {
+        pool.sort((a, b) => (a.review_count || 0) - (b.review_count || 0));
+      } else if (sortMode === 'newest' && !forceShuffle) {
+        pool.reverse();
+      } else {
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+      }
+      trainingQueue = pool;
+      trainingIndex = 0;
+      isAnswerRevealed = false;
+    }
+
+    function statusTextStyle(status) {
+      if (status === '習得済') return 'color: var(--status-mastered);';
+      if (status === '練習中') return 'color: var(--accent);';
+      return 'color: var(--text-muted);';
+    }
+
+    function renderTraining() {
+      const container = document.getElementById('training-card-container');
+      const badge = document.getElementById('training-progress-badge');
+
+      if (trainingQueue.length === 0) {
+        badge.textContent = '0 / 0';
+        container.innerHTML = `
+          <div class="text-center py-10 space-y-2">
+            <p class="text-sm font-semibold text-t-primary">未習得・練習中のフレーズはすべて完了しました</p>
+            <p class="text-xs text-t-muted">右上の「Add」から新しいフレーズを追加できます。</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (trainingIndex >= trainingQueue.length) trainingIndex = 0;
+      const item = trainingQueue[trainingIndex];
+      badge.textContent = `${trainingIndex + 1} / ${trainingQueue.length}`;
+
+      if (!isAnswerRevealed) {
+        container.innerHTML = `
+          <div class="space-y-8">
+            <div class="flex items-center justify-between text-xs text-t-muted">
+              <span>${escapeHtml(item.category)}</span>
+              <span><span style="${statusTextStyle(item.status)}">${escapeHtml(item.status)}</span> ・ 復習 ${item.review_count}回</span>
+            </div>
+
+            <div class="py-6 sm:py-10 text-center space-y-2">
+              <p class="text-[11px] text-t-muted">2秒以内に英語で口に出してみましょう</p>
+              <h2 class="text-xl sm:text-2xl font-bold text-t-primary leading-relaxed">
+                ${escapeHtml(item.japanese)}
+              </h2>
+            </div>
+
+            <div class="flex gap-2">
+              <button id="btn-reveal-answer" type="button" class="flex-1 py-3 matte-btn-accent text-sm font-semibold rounded-md transition flex items-center justify-center gap-2">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+                <span>答えを見る</span>
+              </button>
+              <button id="btn-skip-next" type="button" class="px-4 py-3 matte-btn-muted text-sm rounded-md transition" title="次へ">
+                <i data-lucide="skip-forward" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+        document.getElementById('btn-reveal-answer').addEventListener('click', () => {
+          isAnswerRevealed = true;
+          renderTraining();
+        });
+        document.getElementById('btn-skip-next').addEventListener('click', () => {
+          trainingIndex = (trainingIndex + 1) % trainingQueue.length;
+          isAnswerRevealed = false;
+          renderTraining();
+        });
+      } else {
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="flex items-center justify-between text-xs text-t-muted">
+              <span>${escapeHtml(item.category)}</span>
+              <div class="flex items-center gap-2">
+                <select id="quick-edit-status" class="text-xs matte-input rounded px-2 py-1">
+                  <option value="未習得" ${item.status === '未習得' ? 'selected' : ''}>未習得</option>
+                  <option value="練習中" ${item.status === '練習中' ? 'selected' : ''}>練習中</option>
+                  <option value="習得済" ${item.status === '習得済' ? 'selected' : ''}>習得済</option>
+                </select>
+                <span>復習 ${item.review_count}回</span>
+              </div>
+            </div>
+
+            <p class="text-sm text-t-secondary">${escapeHtml(item.japanese)}</p>
+
+            <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
+              <p class="text-lg sm:text-xl font-bold text-t-primary leading-snug">
+                ${escapeHtml(item.english)}
+              </p>
+              <button id="btn-speak-main" type="button" class="shrink-0 w-9 h-9 rounded-md matte-btn-muted text-accent flex items-center justify-center transition" title="音声再生">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            ${item.example_en ? `
+            <div class="pt-3 border-t border-t-line flex items-start justify-between gap-3">
+              <div class="space-y-1">
+                <p class="text-sm text-t-primary leading-relaxed"><span class="text-[11px] text-accent mr-1.5">e.g.</span>${escapeHtml(item.example_en)}</p>
+                ${item.example_jp ? `<p class="text-xs text-t-muted">${escapeHtml(item.example_jp)}</p>` : ''}
+              </div>
+              <button id="btn-speak-example" type="button" class="shrink-0 w-8 h-8 rounded-md matte-btn-muted flex items-center justify-center transition" title="例文を再生">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            ` : ''}
+
+            <div class="pt-2 flex gap-2">
+              <input id="quick-edit-nuance" type="text" value="${escapeHtml(item.nuance_note)}" placeholder="メモを追記..." class="flex-1 matte-input rounded-md px-3 py-1.5 text-xs" />
+              <button id="btn-save-quick-note" type="button" class="px-3 py-1.5 matte-btn-muted text-xs rounded-md transition">
+                メモ保存
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+              <button id="btn-mark-practicing" type="button" class="py-2.5 matte-btn-muted text-xs sm:text-sm font-medium rounded-md transition flex items-center justify-center gap-1.5">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-accent"></i>
+                <span>もう一度</span>
+              </button>
+              <button id="btn-mark-mastered" type="button" class="py-2.5 matte-btn-accent text-xs sm:text-sm font-semibold rounded-md transition flex items-center justify-center gap-1.5">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span>習得済にする</span>
+              </button>
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+
+        const btnSpeakMain = document.getElementById('btn-speak-main');
+        btnSpeakMain.addEventListener('click', () => speakEnglish(item.english, btnSpeakMain));
+
+        const btnSpeakEx = document.getElementById('btn-speak-example');
+        if (btnSpeakEx) {
+          btnSpeakEx.addEventListener('click', () => speakEnglish(item.example_en, btnSpeakEx));
+        }
+
+        document.getElementById('quick-edit-status').addEventListener('change', (e) => {
+          updateProgress(item.id, e.target.value, false);
+        });
+
+        document.getElementById('btn-save-quick-note').addEventListener('click', () => {
+          const val = document.getElementById('quick-edit-nuance').value;
+          const target = phrases.find((p) => p.id === item.id);
+          if (target) target.nuance_note = val;
+          showToast('メモを保存しました');
+          if (isGasEnv) {
+            google.script.run.withFailureHandler(() => showToast('保存に失敗しました')).updateNuanceNote(item.id, val);
+          } else if (hasApiConfig()) {
+            fetchGasPost('updateNuanceNote', { id: item.id, note: val }).catch(() => showToast('保存に失敗しました'));
+          }
+        });
+
+        document.getElementById('btn-mark-practicing').addEventListener('click', () => {
+          updateProgress(item.id, '練習中', true);
+          advanceTraining(false);
+        });
+
+        document.getElementById('btn-mark-mastered').addEventListener('click', () => {
+          updateProgress(item.id, '習得済', true);
+          advanceTraining(true);
+        });
+      }
+    }
+
+    function updateProgress(id, newStatus, incrementCount) {
+      const target = phrases.find((p) => p.id === id);
+      if (target) {
+        target.status = newStatus;
+        if (incrementCount) target.review_count = (target.review_count || 0) + 1;
+      }
+      if (isGasEnv) {
+        google.script.run
+          .withFailureHandler(() => showToast('シートへの同期に失敗しました'))
+          .updatePhraseProgress(id, newStatus, incrementCount);
+      } else if (hasApiConfig()) {
+        fetchGasPost('updatePhraseProgress', { id, status: newStatus, incrementCount })
+          .catch(() => showToast('シートへの同期に失敗しました'));
+      }
+    }
+
+    function advanceTraining(removeFromQueue) {
+      if (removeFromQueue) {
+        trainingQueue.splice(trainingIndex, 1);
+        if (trainingIndex >= trainingQueue.length) trainingIndex = 0;
+        showToast('習得済にしました');
+      } else {
+        trainingIndex = (trainingIndex + 1) % Math.max(1, trainingQueue.length);
+        showToast('「練習中」として記録しました');
+      }
+      isAnswerRevealed = false;
+      renderTraining();
+    }
+
+    function renderDictionary() {
+      const query = document.getElementById('dict-search').value.trim().toLowerCase();
+      const catFilter = document.getElementById('dict-filter-category').value;
+      const statusFilter = document.getElementById('dict-filter-status').value;
+      const container = document.getElementById('dict-list');
+
+      const filtered = phrases.filter((p) => {
+        if (catFilter !== 'ALL' && p.category !== catFilter) return false;
+        if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+        if (query) {
+          const hay = `${p.japanese} ${p.english} ${p.example_en} ${p.example_jp} ${p.nuance_note}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="matte-card rounded-lg p-8 text-center text-xs text-t-muted">条件に一致するフレーズがありません。</div>`;
+        return;
+      }
+
+      const groups = {};
+      filtered.forEach((p) => {
+        if (!groups[p.category]) groups[p.category] = [];
+        groups[p.category].push(p);
+      });
+
+      container.innerHTML = Object.entries(groups).map(([cat, items]) => `
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-t-secondary">
+            <h3 class="font-semibold">${escapeHtml(cat)}</h3>
+            <span class="text-t-muted">${items.length}件</span>
+          </div>
+          <div class="-mx-4 sm:mx-0 divide-y divide-[var(--border-color)] border-y sm:border border-t-line sm:rounded-lg overflow-hidden">
+            ${items.map((item) => `
+              <div class="px-4 py-3.5 flex items-start justify-between gap-3" style="background-color: var(--bg-card);">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center gap-2 text-[11px]">
+                    <span style="${statusTextStyle(item.status)}" class="font-medium">${escapeHtml(item.status)}</span>
+                    <span class="text-t-muted">・</span>
+                    <span class="text-t-muted">復習 ${item.review_count}回</span>
+                  </div>
+                  <p class="text-sm font-semibold text-t-primary break-words">${escapeHtml(item.english)}</p>
+                  <p class="text-xs text-t-secondary break-words">${escapeHtml(item.japanese)}</p>
+                  ${item.example_en ? `
+                    <div class="mt-2 pt-2 border-t border-t-line flex items-start justify-between gap-2">
+                      <div class="space-y-0.5 min-w-0">
+                        <p class="text-xs text-t-primary break-words"><span class="text-[10px] text-accent mr-1">e.g.</span>${escapeHtml(item.example_en)}</p>
+                        ${item.example_jp ? `<p class="text-[11px] text-t-muted break-words">${escapeHtml(item.example_jp)}</p>` : ''}
+                      </div>
+                      <button type="button" data-speak-example-id="${escapeHtml(item.id)}" class="btn-dict-speak-ex shrink-0 w-7 h-7 rounded matte-btn-muted flex items-center justify-center transition" title="例文を再生">
+                        <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  ` : ''}
+                  ${item.nuance_note ? `<p class="text-[11px] text-t-muted pt-1">${escapeHtml(item.nuance_note)}</p>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-speak-id="${escapeHtml(item.id)}" class="btn-dict-speak w-8 h-8 rounded matte-btn-muted text-accent flex items-center justify-center transition" title="発音再生">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" data-edit-id="${escapeHtml(item.id)}" class="btn-dict-edit w-8 h-8 rounded matte-btn-muted text-t-secondary flex items-center justify-center transition" title="編集">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+
+      container.querySelectorAll('.btn-dict-speak').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = phrases.find((p) => p.id === btn.dataset.speakId);
+          if (item) speakEnglish(item.english, btn);
+        });
+      });
+
+      container.querySelectorAll('.btn-dict-speak-ex').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = phrases.find((p) => p.id === btn.dataset.speakExampleId);
+          if (item) speakEnglish(item.example_en, btn);
+        });
+      });
+
+      container.querySelectorAll('.btn-dict-edit').forEach((btn) => {
+        btn.addEventListener('click', () => openEditModal(btn.dataset.editId));
+      });
+    }
+
+    function renderDashboard() {
+      const total = phrases.length;
+      const mastered = phrases.filter((p) => p.status === '習得済').length;
+      const practicing = phrases.filter((p) => p.status === '練習中').length;
+      const unlearned = phrases.filter((p) => p.status === '未習得').length;
+      const totalReviews = phrases.reduce((sum, p) => sum + (p.review_count || 0), 0);
+      const rate = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+      const light = isLightTheme();
+      const accentHex = light ? '#0284c7' : '#e07a38';
+      const unlearnedHex = light ? '#94a3b8' : '#52525b';
+      const masteredHex = light ? '#059669' : '#15803d';
+      const cardBorderHex = light ? '#ffffff' : '#19191c';
+      const legendColor = light ? '#475569' : '#a1a1aa';
+      const gridColor = light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(161, 161, 170, 0.08)';
+
+      document.getElementById('dashboard-kpis').innerHTML = `
+        <div class="matte-card rounded-lg p-3">
+          <p class="text-[11px] text-t-muted">総フレーズ数</p>
+          <p class="text-lg font-bold text-t-primary mt-0.5">${total}</p>
+        </div>
+        <div class="matte-card rounded-lg p-3">
+          <p class="text-[11px] text-t-muted">習得率</p>
+          <p class="text-lg font-bold mt-0.5" style="color: var(--status-mastered);">${rate}%</p>
+        </div>
+        <div class="matte-card rounded-lg p-3">
+          <p class="text-[11px] text-t-muted">要復習</p>
+          <p class="text-lg font-bold text-accent mt-0.5">${unlearned + practicing}</p>
+        </div>
+        <div class="matte-card rounded-lg p-3">
+          <p class="text-[11px] text-t-muted">累計復習回数</p>
+          <p class="text-lg font-bold text-t-primary mt-0.5">${totalReviews}</p>
+        </div>
+        <div class="matte-card rounded-lg p-3 col-span-2 sm:col-span-1">
+          <p class="text-[11px] text-t-muted">今週の学習時間</p>
+          <p class="text-lg font-bold text-accent mt-0.5">${formatDuration(weeklySeconds + unsyncedStudySeconds)}</p>
+        </div>
+      `;
+
+      const ctxStatus = document.getElementById('chart-status').getContext('2d');
+      if (statusChart) statusChart.destroy();
+      statusChart = new Chart(ctxStatus, {
+        type: 'doughnut',
+        data: {
+          labels: ['未習得', '練習中', '習得済'],
+          datasets: [{
+            data: [unlearned, practicing, mastered],
+            backgroundColor: [unlearnedHex, accentHex, masteredHex],
+            borderColor: cardBorderHex,
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: legendColor, padding: 16, font: { size: 12 } } }
+          }
+        }
+      });
+
+      const catCounts = categories.map((c) => phrases.filter((p) => p.category === c).length);
+      const ctxCat = document.getElementById('chart-category').getContext('2d');
+      if (categoryChart) categoryChart.destroy();
+      categoryChart = new Chart(ctxCat, {
+        type: 'bar',
+        data: {
+          labels: categories,
+          datasets: [{
+            label: '登録件数',
+            data: catCounts,
+            backgroundColor: accentHex,
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: legendColor, font: { size: 11 } }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: legendColor }, grid: { color: gridColor } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      ['training', 'dictionary', 'add', 'dashboard'].forEach((t) => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === tab;
+        btn.classList.toggle('text-accent', isActive);
+        btn.classList.toggle('text-t-muted', !isActive);
+      });
+
+      if (tab === 'training') {
+        buildTrainingQueue(false);
+        renderTraining();
+      } else if (tab === 'dictionary') {
+        renderDictionary();
+      } else if (tab === 'dashboard') {
+        renderDashboard();
+      }
+    }
+
+    function openEditModal(id) {
+      const item = phrases.find((p) => p.id === id);
+      if (!item) return;
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('edit-japanese').value = item.japanese;
+      document.getElementById('edit-english').value = item.english;
+      document.getElementById('edit-example-en').value = item.example_en || '';
+      document.getElementById('edit-example-jp').value = item.example_jp || '';
+      document.getElementById('edit-category').value = item.category;
+      document.getElementById('edit-status').value = item.status;
+      document.getElementById('edit-nuance').value = item.nuance_note || '';
+      document.getElementById('modal-edit').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('modal-edit').classList.add('hidden');
+    }
+
+    function applyLoadedData(res) {
+      phrases = res.phrases || [];
+      categories = res.categories || categories;
+      weeklySeconds = res.weeklySeconds || 0;
+      document.getElementById('loading-overlay').classList.add('hidden');
+      syncCategorySelects();
+      buildTrainingQueue(true);
+      switchTab(activeTab === 'add' ? 'training' : activeTab);
+    }
+
+    function loadFallbackSampleData() {
+      phrases = [
+        { id: 'phr00001', japanese: 'ちょっと考えさせてください', english: 'Let me think about it for a second.', example_en: "That's an interesting point. Let me think about it for a second.", example_jp: '興味深い視点ですね。少し考えさせてください。', category: '相槌・つなぎ', nuance_note: '会話の間を繋ぐ定番表現。', status: '未習得', review_count: 0 },
+        { id: 'phr00002', japanese: '要するに〜ということですね', english: "So basically what you're saying is...", example_en: "So basically what you're saying is we need to revise the schedule.", example_jp: '要するに、スケジュールを見直す必要があるということですね。', category: 'ビジネス・研究', nuance_note: '要約して確認する表現。', status: '練習中', review_count: 1 },
+        { id: 'phr00003', japanese: 'それは理にかなっていますね', english: 'That makes sense.', example_en: 'Now that you explained the background, that makes total sense.', example_jp: '背景を説明してもらえたので、とても納得がいきました。', category: '日常会話', nuance_note: '同意・理解を示す万能フレーズ。', status: '未習得', review_count: 0 }
+      ];
+      document.getElementById('loading-overlay').classList.add('hidden');
+      syncCategorySelects();
+      buildTrainingQueue(true);
+      switchTab('training');
+    }
+
+    function loadFromSpreadsheet() {
+      document.getElementById('loading-overlay').classList.remove('hidden');
+      ['training', 'dictionary', 'add', 'dashboard'].forEach((t) => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+      });
+
+      if (isGasEnv) {
+        google.script.run
+          .withSuccessHandler(applyLoadedData)
+          .withFailureHandler((err) => {
+            document.getElementById('loading-overlay').classList.add('hidden');
+            showToast('読み込みエラー: ' + (err.message || err));
+            switchTab('training');
+          })
+          .getInitialData();
+      } else if (hasApiConfig()) {
+        fetchGasGet('getInitialData')
+          .then(applyLoadedData)
+          .catch((err) => {
+            document.getElementById('loading-overlay').classList.add('hidden');
+            showToast('読み込みエラー: ' + (err.message || err));
+            switchTab('training');
+          });
+      } else {
+        loadFallbackSampleData();
+        openApiModal(true);
+      }
+    }
+
+    function startStudyTimer() {
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          unsyncedStudySeconds += 1;
+          if (unsyncedStudySeconds >= 30) {
+            if (isGasEnv) {
+              const toSend = unsyncedStudySeconds;
+              unsyncedStudySeconds = 0;
+              google.script.run
+                .withSuccessHandler((total) => {
+                  if (typeof total === 'number') weeklySeconds = total;
+                })
+                .recordStudySeconds(toSend);
+            } else if (hasApiConfig()) {
+              const toSend = unsyncedStudySeconds;
+              unsyncedStudySeconds = 0;
+              fetchGasPost('recordStudySeconds', { seconds: toSend })
+                .then((total) => {
+                  if (typeof total === 'number') weeklySeconds = total;
+                })
+                .catch(() => {
+                  unsyncedStudySeconds += toSend;
+                });
+            }
+          }
+        }
+      }, 1000);
+    }
+
+    function init() {
+      loadTheme();
+      lucide.createIcons();
+      if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+
+      loadFromSpreadsheet();
+      startStudyTimer();
+
+      document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+        applyTheme(isLightTheme() ? 'dark' : 'light');
+      });
+
+      document.getElementById('btn-api-settings').addEventListener('click', () => {
+        openApiModal(false);
+      });
+      document.getElementById('btn-close-api-modal').addEventListener('click', closeApiModal);
+      document.getElementById('btn-cancel-api-modal').addEventListener('click', closeApiModal);
+      document.getElementById('btn-clear-api-settings').addEventListener('click', () => {
+        try {
+          localStorage.removeItem(GAS_URL_STORAGE_KEY);
+          localStorage.removeItem(API_TOKEN_STORAGE_KEY);
+        } catch (e) {}
+        document.getElementById('input-gas-url').value = DEFAULT_GAS_API_URL;
+        document.getElementById('input-api-token').value = '';
+        showToast('API設定をクリアしました');
+      });
+      document.getElementById('api-settings-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = document.getElementById('input-gas-url').value.trim();
+        const token = document.getElementById('input-api-token').value.trim();
+        try {
+          localStorage.setItem(GAS_URL_STORAGE_KEY, url);
+          localStorage.setItem(API_TOKEN_STORAGE_KEY, token);
+        } catch (err) {}
+        closeApiModal();
+        loadFromSpreadsheet();
+      });
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('btn-top-add').addEventListener('click', () => switchTab('add'));
+      document.getElementById('btn-cancel-add').addEventListener('click', () => switchTab('training'));
+      document.getElementById('btn-sync-sheet').addEventListener('click', () => {
+        loadFromSpreadsheet();
+        showToast('スプレッドシートと同期しました');
+      });
+
+      document.getElementById('btn-shuffle-training').addEventListener('click', () => {
+        document.getElementById('training-sort-select').value = 'random';
+        buildTrainingQueue(true);
+        renderTraining();
+        showToast('シャッフルしました');
+      });
+      document.getElementById('training-sort-select').addEventListener('change', () => {
+        buildTrainingQueue(false);
+        renderTraining();
+      });
+      document.getElementById('training-category-filter').addEventListener('change', () => {
+        buildTrainingQueue(false);
+        renderTraining();
+      });
+
+      document.getElementById('dict-search').addEventListener('input', renderDictionary);
+      document.getElementById('dict-filter-category').addEventListener('change', renderDictionary);
+      document.getElementById('dict-filter-status').addEventListener('change', renderDictionary);
+
+      document.getElementById('btn-preview-speech').addEventListener('click', (e) => {
+        speakEnglish(document.getElementById('input-english').value, e.currentTarget);
+      });
+
+      document.getElementById('add-phrase-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const payload = {
+          japanese: document.getElementById('input-japanese').value.trim(),
+          english: document.getElementById('input-english').value.trim(),
+          example_en: document.getElementById('input-example-en').value.trim(),
+          category: document.getElementById('input-category').value,
+          example_jp: document.getElementById('input-example-jp').value.trim(),
+          nuance_note: document.getElementById('input-nuance').value.trim()
+        };
+
+        if (isGasEnv) {
+          const btn = document.getElementById('btn-submit-add');
+          btn.disabled = true;
+          google.script.run
+            .withSuccessHandler((created) => {
+              btn.disabled = false;
+              phrases.unshift(created);
+              e.target.reset();
+              showToast('スプレッドシートに保存しました');
+              switchTab('training');
+            })
+            .withFailureHandler((err) => {
+              btn.disabled = false;
+              showToast('保存エラー: ' + (err.message || err));
+            })
+            .addPhrase(payload);
+        } else if (hasApiConfig()) {
+          const btn = document.getElementById('btn-submit-add');
+          btn.disabled = true;
+          fetchGasPost('addPhrase', { payload })
+            .then((created) => {
+              btn.disabled = false;
+              phrases.unshift(created);
+              e.target.reset();
+              showToast('スプレッドシートに保存しました');
+              switchTab('training');
+            })
+            .catch((err) => {
+              btn.disabled = false;
+              showToast('保存エラー: ' + (err.message || err));
+            });
+        } else {
+          phrases.unshift({ id: 'phr' + Math.random().toString(36).slice(2, 8), ...payload, status: '未習得', review_count: 0 });
+          e.target.reset();
+          showToast('フレーズを登録しました（未保存）');
+          switchTab('training');
+        }
+      });
+
+      document.getElementById('btn-close-edit-modal').addEventListener('click', closeEditModal);
+      document.getElementById('btn-cancel-edit-modal').addEventListener('click', closeEditModal);
+      document.getElementById('edit-phrase-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('edit-id').value;
+        const target = phrases.find((p) => p.id === id);
+        if (!target) return;
+
+        target.japanese = document.getElementById('edit-japanese').value.trim();
+        target.english = document.getElementById('edit-english').value.trim();
+        target.example_en = document.getElementById('edit-example-en').value.trim();
+        target.example_jp = document.getElementById('edit-example-jp').value.trim();
+        target.category = document.getElementById('edit-category').value;
+        target.status = document.getElementById('edit-status').value;
+        target.nuance_note = document.getElementById('edit-nuance').value.trim();
+
+        closeEditModal();
+        renderDictionary();
+        showToast('更新しました');
+
+        if (isGasEnv) {
+          google.script.run.withFailureHandler(() => showToast('シート更新に失敗しました')).updatePhrase(target);
+        } else if (hasApiConfig()) {
+          fetchGasPost('updatePhrase', { payload: target }).catch(() => showToast('シート更新に失敗しました'));
+        }
+      });
+
+      document.getElementById('btn-delete-in-modal').addEventListener('click', () => {
+        pendingDeleteId = document.getElementById('edit-id').value;
+        document.getElementById('modal-confirm-delete').classList.remove('hidden');
+      });
+      document.getElementById('btn-cancel-delete').addEventListener('click', () => {
+        pendingDeleteId = null;
+        document.getElementById('modal-confirm-delete').classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+        if (!pendingDeleteId) return;
+        const delId = pendingDeleteId;
+        phrases = phrases.filter((p) => p.id !== delId);
+        pendingDeleteId = null;
+        document.getElementById('modal-confirm-delete').classList.add('hidden');
+        closeEditModal();
+        renderDictionary();
+        showToast('削除しました');
+        if (isGasEnv) {
+          google.script.run.withFailureHandler(() => showToast('シート削除に失敗しました')).deletePhrase(delId);
+        } else if (hasApiConfig()) {
+          fetchGasPost('deletePhrase', { id: delId }).catch(() => showToast('シート削除に失敗しました'));
+        }
+      });
+
+      const openCatModal = () => {
+        document.getElementById('modal-category').classList.remove('hidden');
+        setTimeout(() => document.getElementById('input-new-category').focus(), 50);
+      };
+      document.getElementById('btn-open-category-modal').addEventListener('click', openCatModal);
+      document.getElementById('btn-inline-add-category').addEventListener('click', openCatModal);
+      document.getElementById('btn-close-cat-modal').addEventListener('click', () => {
+        document.getElementById('modal-category').classList.add('hidden');
+      });
+      document.getElementById('btn-cancel-cat-modal').addEventListener('click', () => {
+        document.getElementById('modal-category').classList.add('hidden');
+      });
+      document.getElementById('add-category-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('input-new-category').value.trim();
+        if (name && !categories.includes(name)) {
+          categories.push(name);
+          syncCategorySelects();
+          document.getElementById('input-category').value = name;
+          showToast(`カテゴリ「${name}」を追加しました`);
+          if (isGasEnv) {
+            google.script.run.addCategory(name);
+          } else if (hasApiConfig()) {
+            fetchGasPost('addCategory', { name }).catch(() => showToast('カテゴリの保存に失敗しました'));
+          }
+        }
+        e.target.reset();
+        document.getElementById('modal-category').classList.add('hidden');
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
