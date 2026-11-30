@@ -521,6 +521,7 @@
     let isAnswerRevealed = false;
     let autoPlayEnabled = true;
     let countdownInterval = null;
+    let isTimerPaused = false;
     let aiDrills = [];
     let isGeneratingAi = false;
     let statusChart = null;
@@ -707,6 +708,7 @@
         clearInterval(countdownInterval);
         countdownInterval = null;
       }
+      isTimerPaused = false;
     }
 
     function buildTrainingQueue(forceShuffle = false) {
@@ -889,6 +891,12 @@
             </div>
 
             <div class="flex gap-2">
+              ${timerSec > 0 ? `
+                <button id="btn-pause-timer" type="button" class="px-3.5 py-3 matte-btn-muted text-sm rounded-md transition flex items-center justify-center gap-1.5" title="タイマーを一時停止／再開">
+                  <i id="pause-timer-icon" data-lucide="pause" class="w-4 h-4"></i>
+                  <span id="pause-timer-label" class="hidden sm:inline text-xs">一時停止</span>
+                </button>
+              ` : ''}
               <button id="btn-reveal-answer" type="button" class="flex-1 py-3 matte-btn-accent text-sm font-semibold rounded-md transition flex items-center justify-center gap-2">
                 <i data-lucide="eye" class="w-4 h-4"></i>
                 <span>答えを見る</span>
@@ -909,6 +917,7 @@
               clearTrainingTimer();
               return;
             }
+            if (isTimerPaused) return;
             remainingMs -= 100;
             const bar = document.getElementById('timer-bar');
             const txt = document.getElementById('timer-text');
@@ -920,6 +929,24 @@
               renderTraining();
             }
           }, 100);
+
+          const pauseBtn = document.getElementById('btn-pause-timer');
+          if (pauseBtn) {
+            pauseBtn.addEventListener('click', () => {
+              isTimerPaused = !isTimerPaused;
+              const icon = document.getElementById('pause-timer-icon');
+              const label = document.getElementById('pause-timer-label');
+              const txt = document.getElementById('timer-text');
+              if (icon) icon.setAttribute('data-lucide', isTimerPaused ? 'play' : 'pause');
+              if (label) label.textContent = isTimerPaused ? '再開' : '一時停止';
+              if (txt) {
+                const secStr = `${Math.max(0, remainingMs / 1000).toFixed(1)}秒`;
+                txt.textContent = isTimerPaused ? `一時停止中 (${secStr})` : secStr;
+              }
+              pauseBtn.classList.toggle('text-accent', isTimerPaused);
+              lucide.createIcons();
+            });
+          }
         }
 
         document.getElementById('btn-reveal-answer').addEventListener('click', () => {
