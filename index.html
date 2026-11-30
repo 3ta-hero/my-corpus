@@ -2,7 +2,13 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyCorpus" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#111113" id="meta-theme-color" />
+  <link rel="manifest" id="pwa-manifest" />
   <title>MyCorpus - 英会話専用・自作単語帳</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -100,6 +106,18 @@
 
     .speak-pulse {
       opacity: 0.55;
+    }
+
+    header.matte-surface {
+      padding-top: env(safe-area-inset-top);
+    }
+
+    nav.matte-surface {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    main {
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
     }
   </style>
 </head>
@@ -543,6 +561,11 @@
       try {
         localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
       } catch (e) {}
+
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', isLight ? '#f8fafc' : '#111113');
+      }
 
       const iconEl = document.getElementById('theme-icon');
       if (iconEl) {
@@ -1144,7 +1167,27 @@
       }, 1000);
     }
 
+    function setupPwaManifest() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#111113"/><text x="96" y="118" font-family="sans-serif" font-size="88" font-weight="bold" text-anchor="middle" fill="#e07a38">MC</text></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'MyCorpus - 英会話専用・自作単語帳',
+          short_name: 'MyCorpus',
+          start_url: location.href.split('#')[0],
+          display: 'standalone',
+          background_color: '#111113',
+          theme_color: '#111113',
+          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any' }]
+        };
+        const manifestUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        const link = document.getElementById('pwa-manifest');
+        if (link) link.setAttribute('href', manifestUrl);
+      } catch (e) {}
+    }
+
     function init() {
+      setupPwaManifest();
       loadTheme();
       lucide.createIcons();
       if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
