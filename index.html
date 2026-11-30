@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="theme-light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MyCorpus" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#111113" id="meta-theme-color" />
+  <meta name="theme-color" content="#f8fafc" id="meta-theme-color" />
   <link rel="manifest" id="pwa-manifest" />
   <title>MyCorpus - 英会話専用・自作単語帳</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -578,9 +578,9 @@
     }
 
     function loadTheme() {
-      let saved = 'dark';
+      let saved = 'light';
       try {
-        saved = localStorage.getItem(THEME_STORAGE_KEY) || 'dark';
+        saved = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
       } catch (e) {}
       applyTheme(saved);
     }
@@ -1176,8 +1176,8 @@
           short_name: 'MyCorpus',
           start_url: location.href.split('#')[0],
           display: 'standalone',
-          background_color: '#111113',
-          theme_color: '#111113',
+          background_color: '#f8fafc',
+          theme_color: '#f8fafc',
           icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any' }]
         };
         const manifestUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
