@@ -231,6 +231,14 @@
 
     <!-- View 2: Dictionary -->
     <section id="view-dictionary" class="hidden space-y-4">
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-md matte-card">
+        <button id="btn-dict-mode-phrases" type="button" class="py-1.5 text-xs font-semibold rounded matte-btn-accent transition">
+          フレーズ
+        </button>
+        <button id="btn-dict-mode-examples" type="button" class="py-1.5 text-xs font-medium rounded text-t-secondary transition">
+          例文一覧
+        </button>
+      </div>
       <div class="space-y-2.5">
         <div class="relative">
           <i data-lucide="search" class="w-4 h-4 text-t-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
@@ -556,6 +564,7 @@
     let weeklySeconds = 0;
     let unsyncedStudySeconds = 0;
     let activeTab = 'training';
+    let dictViewMode = 'phrases';
     let trainingQueue = [];
     let trainingIndex = 0;
     let isAnswerRevealed = false;
@@ -1210,11 +1219,72 @@
       const statusFilter = document.getElementById('dict-filter-status').value;
       const container = document.getElementById('dict-list');
 
+      if (dictViewMode === 'examples') {
+        const allExamples = [];
+        phrases.forEach((p) => {
+          if (catFilter !== 'ALL' && p.category !== catFilter) return;
+          if (statusFilter !== 'ALL' && p.status !== statusFilter) return;
+          const exList = getPhraseExamples(p);
+          exList.forEach((ex) => {
+            if (query) {
+              const hay = `${ex.en} ${ex.jp} ${p.english} ${p.japanese} ${p.category}`.toLowerCase();
+              if (!hay.includes(query)) return;
+            }
+            allExamples.push({ phrase: p, ex: ex });
+          });
+        });
+
+        if (allExamples.length === 0) {
+          container.innerHTML = `<div class="matte-card rounded-lg p-8 text-center text-xs text-t-muted">条件に一致する例文がありません。</div>`;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="flex items-center justify-between text-xs text-t-secondary">
+            <span class="font-semibold">すべての例文</span>
+            <span class="text-t-muted">${allExamples.length}件</span>
+          </div>
+          <div class="-mx-4 sm:mx-0 divide-y divide-[var(--border-color)] border-y sm:border border-t-line sm:rounded-lg overflow-hidden">
+            ${allExamples.map(({ phrase, ex }) => `
+              <div class="px-4 py-3.5 flex items-start justify-between gap-3" style="background-color: var(--bg-card);">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center gap-2 text-[11px] text-t-muted flex-wrap">
+                    <span>${escapeHtml(phrase.category)}</span>
+                    <span>・</span>
+                    <span class="text-accent truncate max-w-[200px]">${escapeHtml(phrase.english)}</span>
+                  </div>
+                  <p class="text-sm font-medium text-t-primary break-words">${escapeHtml(ex.en)}</p>
+                  ${ex.jp ? `<p class="text-xs text-t-secondary break-words">${escapeHtml(ex.jp)}</p>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-ex-list-speak="${escapeHtml(ex.en)}" class="btn-ex-list-speak w-8 h-8 rounded matte-btn-muted text-accent flex items-center justify-center transition" title="例文を再生">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" data-ex-list-edit="${escapeHtml(phrase.id)}" class="btn-ex-list-edit w-8 h-8 rounded matte-btn-muted text-t-secondary flex items-center justify-center transition" title="編集">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        lucide.createIcons();
+
+        container.querySelectorAll('.btn-ex-list-speak').forEach((btn) => {
+          btn.addEventListener('click', () => speakEnglish(btn.dataset.exListSpeak, btn));
+        });
+        container.querySelectorAll('.btn-ex-list-edit').forEach((btn) => {
+          btn.addEventListener('click', () => openEditModal(btn.dataset.exListEdit));
+        });
+        return;
+      }
+
       const filtered = phrases.filter((p) => {
         if (catFilter !== 'ALL' && p.category !== catFilter) return false;
         if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
         if (query) {
-          const hay = `${p.japanese} ${p.english} ${p.example_en} ${p.example_jp} ${p.nuance_note}`.toLowerCase();
+          const exText = getPhraseExamples(p).map((x) => `${x.en} ${x.jp}`).join(' ');
+          const hay = `${p.japanese} ${p.english} ${exText} ${p.nuance_note}`.toLowerCase();
           if (!hay.includes(query)) return false;
         }
         return true;
@@ -1780,6 +1850,22 @@
           if (btn) btn.click();
         }
       });
+
+      const setDictMode = (mode) => {
+        dictViewMode = mode;
+        const btnP = document.getElementById('btn-dict-mode-phrases');
+        const btnE = document.getElementById('btn-dict-mode-examples');
+        if (mode === 'phrases') {
+          btnP.className = 'py-1.5 text-xs font-semibold rounded matte-btn-accent transition';
+          btnE.className = 'py-1.5 text-xs font-medium rounded text-t-secondary transition';
+        } else {
+          btnE.className = 'py-1.5 text-xs font-semibold rounded matte-btn-accent transition';
+          btnP.className = 'py-1.5 text-xs font-medium rounded text-t-secondary transition';
+        }
+        renderDictionary();
+      };
+      document.getElementById('btn-dict-mode-phrases').addEventListener('click', () => setDictMode('phrases'));
+      document.getElementById('btn-dict-mode-examples').addEventListener('click', () => setDictMode('examples'));
 
       document.getElementById('dict-search').addEventListener('input', renderDictionary);
       document.getElementById('dict-filter-category').addEventListener('change', renderDictionary);
