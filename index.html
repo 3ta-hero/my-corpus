@@ -274,12 +274,7 @@
             <label for="input-english" class="block text-xs text-t-secondary mb-1">
               正解フレーズ（英語表現） <span class="text-accent">*</span>
             </label>
-            <div class="flex gap-2">
-              <textarea id="input-english" rows="2" required placeholder="例：Let me think about it for a second." class="flex-1 matte-input rounded-md px-3 py-2 text-sm"></textarea>
-              <button id="btn-preview-speech" type="button" title="発音テスト" class="px-3 matte-btn-muted rounded-md flex items-center justify-center shrink-0 transition">
-                <i data-lucide="volume-2" class="w-4 h-4"></i>
-              </button>
-            </div>
+            <textarea id="input-english" rows="2" required placeholder="例：Let me think about it for a second." class="w-full matte-input rounded-md px-3 py-2 text-sm"></textarea>
           </div>
 
           <div>
@@ -1755,10 +1750,6 @@
       document.getElementById('dict-filter-category').addEventListener('change', renderDictionary);
       document.getElementById('dict-filter-status').addEventListener('change', renderDictionary);
 
-      document.getElementById('btn-preview-speech').addEventListener('click', (e) => {
-        speakEnglish(document.getElementById('input-english').value, e.currentTarget);
-      });
-
       document.getElementById('add-phrase-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const payload = {
@@ -1779,7 +1770,7 @@
               phrases.unshift(created);
               e.target.reset();
               showToast('スプレッドシートに保存しました');
-              switchTab('training');
+              document.getElementById('input-japanese').focus();
             })
             .withFailureHandler((err) => {
               btn.disabled = false;
@@ -1795,7 +1786,7 @@
               phrases.unshift(created);
               e.target.reset();
               showToast('スプレッドシートに保存しました');
-              switchTab('training');
+              document.getElementById('input-japanese').focus();
             })
             .catch((err) => {
               btn.disabled = false;
@@ -1805,7 +1796,7 @@
           phrases.unshift({ id: 'phr' + Math.random().toString(36).slice(2, 8), ...payload, status: '未習得', review_count: 0 });
           e.target.reset();
           showToast('フレーズを登録しました（未保存）');
-          switchTab('training');
+          document.getElementById('input-japanese').focus();
         }
       });
 
