@@ -378,13 +378,15 @@
           <label class="block text-xs text-t-secondary mb-1">英語フレーズ</label>
           <textarea id="edit-english" rows="2" required class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
         </div>
-        <div>
-          <label class="block text-xs text-t-secondary mb-1">英語例文</label>
-          <textarea id="edit-example-en" rows="2" class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
-        </div>
-        <div>
-          <label class="block text-xs text-t-secondary mb-1">例文日本語訳</label>
-          <textarea id="edit-example-jp" rows="2" class="w-full matte-input rounded-md px-3 py-1.5 text-sm"></textarea>
+        <div class="space-y-2 border-t border-t-line pt-3">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-medium text-t-secondary">登録済みの例文（編集可）</label>
+            <button id="btn-edit-add-example" type="button" class="text-[11px] text-accent hover:underline inline-flex items-center gap-1">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+              <span>例文枠を追加</span>
+            </button>
+          </div>
+          <div id="edit-examples-container" class="space-y-2.5"></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -1516,18 +1518,55 @@
       }
     }
 
+    function appendEditExampleRow(ex, idxLabel) {
+      const container = document.getElementById('edit-examples-container');
+      const div = document.createElement('div');
+      div.className = 'edit-example-row rounded-md p-2.5 border border-t-line space-y-1.5';
+      div.style.backgroundColor = 'var(--bg-input)';
+      div.dataset.exId = ex.id || '';
+      div.dataset.isPrimary = ex.isPrimary ? 'true' : 'false';
+      div.innerHTML = `
+        <div class="flex items-center justify-between text-[11px] text-t-muted">
+          <span>例文 ${idxLabel}</span>
+          ${!ex.isPrimary && ex.id ? `<button type="button" class="btn-remove-edit-ex text-rose-500 hover:underline">削除</button>` : ''}
+        </div>
+        <textarea rows="2" placeholder="英語例文..." class="edit-ex-en-input w-full matte-input rounded px-2.5 py-1.5 text-xs">${escapeHtml(ex.en || '')}</textarea>
+        <textarea rows="2" placeholder="日本語訳..." class="edit-ex-jp-input w-full matte-input rounded px-2.5 py-1.5 text-xs">${escapeHtml(ex.jp || '')}</textarea>
+      `;
+      container.appendChild(div);
+
+      const delBtn = div.querySelector('.btn-remove-edit-ex');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          div.dataset.deleted = 'true';
+          div.classList.add('hidden');
+        });
+      }
+    }
+
     function openEditModal(id) {
       const item = phrases.find((p) => p.id === id);
       if (!item) return;
       document.getElementById('edit-id').value = item.id;
       document.getElementById('edit-japanese').value = item.japanese;
       document.getElementById('edit-english').value = item.english;
-      document.getElementById('edit-example-en').value = item.example_en || '';
-      document.getElementById('edit-example-jp').value = item.example_jp || '';
       document.getElementById('edit-category').value = item.category;
       document.getElementById('edit-status').value = item.status;
       document.getElementById('edit-nuance').value = item.nuance_note || '';
+
+      const exContainer = document.getElementById('edit-examples-container');
+      exContainer.innerHTML = '';
+      const exList = getPhraseExamples(item);
+      const hasPrimary = exList.some((x) => x.isPrimary);
+      if (!hasPrimary) {
+        appendEditExampleRow({ id: 'primary_' + item.id, en: item.example_en || '', jp: item.example_jp || '', isPrimary: true }, 1);
+        exList.forEach((ex, i) => appendEditExampleRow(ex, i + 2));
+      } else {
+        exList.forEach((ex, i) => appendEditExampleRow(ex, i + 1));
+      }
+
       document.getElementById('modal-edit').classList.remove('hidden');
+      lucide.createIcons();
     }
 
     function closeEditModal() {
@@ -1847,6 +1886,11 @@
 
       document.getElementById('btn-close-edit-modal').addEventListener('click', closeEditModal);
       document.getElementById('btn-cancel-edit-modal').addEventListener('click', closeEditModal);
+      document.getElementById('btn-edit-add-example').addEventListener('click', () => {
+        const count = document.querySelectorAll('#edit-examples-container .edit-example-row:not(.hidden)').length;
+        appendEditExampleRow({ id: '', en: '', jp: '', isPrimary: false }, count + 1);
+      });
+
       document.getElementById('edit-phrase-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const id = document.getElementById('edit-id').value;
@@ -1855,11 +1899,57 @@
 
         target.japanese = document.getElementById('edit-japanese').value.trim();
         target.english = document.getElementById('edit-english').value.trim();
-        target.example_en = document.getElementById('edit-example-en').value.trim();
-        target.example_jp = document.getElementById('edit-example-jp').value.trim();
         target.category = document.getElementById('edit-category').value;
         target.status = document.getElementById('edit-status').value;
         target.nuance_note = document.getElementById('edit-nuance').value.trim();
+
+        const rows = document.querySelectorAll('#edit-examples-container .edit-example-row');
+        const nextExamples = [];
+
+        rows.forEach((rowEl) => {
+          const exId = rowEl.dataset.exId;
+          const isPrimary = rowEl.dataset.isPrimary === 'true';
+          const isDeleted = rowEl.dataset.deleted === 'true';
+          const en = rowEl.querySelector('.edit-ex-en-input').value.trim();
+          const jp = rowEl.querySelector('.edit-ex-jp-input').value.trim();
+
+          if (isPrimary) {
+            target.example_en = en;
+            target.example_jp = jp;
+            if (en) {
+              nextExamples.push({ id: exId || ('primary_' + target.id), en, jp, isPrimary: true });
+            }
+          } else if (isDeleted && exId) {
+            if (isGasEnv) {
+              google.script.run.deleteExample(exId);
+            } else if (hasApiConfig()) {
+              fetchGasPost('deleteExample', { exampleId: exId }).catch(() => {});
+            }
+          } else if (!isDeleted && en) {
+            if (exId) {
+              nextExamples.push({ id: exId, en, jp, isPrimary: false });
+              if (isGasEnv) {
+                google.script.run.updateExample(exId, en, jp);
+              } else if (hasApiConfig()) {
+                fetchGasPost('updateExample', { exampleId: exId, en, jp }).catch(() => {});
+              }
+            } else {
+              const tempEx = { id: 'ex_' + Date.now() + Math.random().toString(36).slice(2, 5), en, jp, isPrimary: false };
+              nextExamples.push(tempEx);
+              if (isGasEnv) {
+                google.script.run.withSuccessHandler((created) => {
+                  if (created && created.id) tempEx.id = created.id;
+                }).addExample(target.id, en, jp);
+              } else if (hasApiConfig()) {
+                fetchGasPost('addExample', { phraseId: target.id, en, jp }).then((created) => {
+                  if (created && created.id) tempEx.id = created.id;
+                }).catch(() => {});
+              }
+            }
+          }
+        });
+
+        target.examples = nextExamples;
 
         closeEditModal();
         renderDictionary();
