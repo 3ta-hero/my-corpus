@@ -499,6 +499,53 @@
     </div>
   </div>
 
+  <!-- Examples Detail Modal -->
+  <div id="modal-examples" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="matte-card rounded-lg max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2 text-[11px] text-t-muted">
+            <span id="ex-modal-category"></span>
+            <span>・</span>
+            <span id="ex-modal-status"></span>
+          </div>
+          <h3 id="ex-modal-english" class="text-base font-bold text-t-primary break-words"></h3>
+          <p id="ex-modal-japanese" class="text-xs text-t-secondary break-words"></p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-ex-modal-speak" type="button" class="w-8 h-8 rounded matte-btn-muted text-accent flex items-center justify-center transition" title="フレーズ再生">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-close-ex-modal" type="button" class="p-1 text-t-secondary hover:text-t-primary">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <p id="ex-modal-nuance" class="hidden text-xs text-t-muted border-t border-t-line pt-2.5"></p>
+
+      <div class="border-t border-t-line pt-3 space-y-2.5">
+        <div class="flex items-center justify-between text-xs text-t-secondary">
+          <span class="font-semibold">登録済みの例文</span>
+          <span id="ex-modal-count" class="text-[11px] text-t-muted">0件</span>
+        </div>
+        <div id="ex-modal-list" class="space-y-2"></div>
+      </div>
+
+      <form id="add-example-form" class="border-t border-t-line pt-3 space-y-2.5">
+        <input type="hidden" id="ex-modal-phrase-id" />
+        <p class="text-xs font-medium text-t-secondary">新しい例文を追加</p>
+        <input id="input-new-ex-en" type="text" required placeholder="英語例文..." class="w-full matte-input rounded-md px-3 py-1.5 text-xs" />
+        <input id="input-new-ex-jp" type="text" placeholder="日本語訳（任意）..." class="w-full matte-input rounded-md px-3 py-1.5 text-xs" />
+        <div class="flex justify-end">
+          <button id="btn-submit-new-ex" type="submit" class="px-4 py-1.5 text-xs font-semibold matte-btn-accent rounded-md transition">
+            例文を追加
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 matte-card text-t-primary text-xs px-4 py-2 rounded-md"></div>
 
@@ -722,6 +769,7 @@
       if (quizMode === 'ai') {
         trainingQueue = aiDrills.map((d, idx) => ({
           id: 'ai_' + idx,
+          phrase_id: d.phrase_id || '',
           quizType: 'ai',
           category: 'AI応用文',
           status: 'AI生成',
@@ -729,7 +777,8 @@
           promptText: d.japanese,
           answerText: d.english,
           used_phrase: d.used_phrase || '',
-          note: d.note || ''
+          note: d.note || '',
+          savedAsExample: Boolean(d.savedAsExample)
         }));
         trainingIndex = 0;
         isAnswerRevealed = false;
@@ -752,8 +801,15 @@
         if (quizMode === 'phrase' || quizMode === 'both') {
           pool.push({ ...p, quizType: 'phrase', promptText: p.japanese, answerText: p.english });
         }
-        if ((quizMode === 'example' || quizMode === 'both') && p.example_en && p.example_jp) {
-          pool.push({ ...p, quizType: 'example', promptText: p.example_jp, answerText: p.example_en });
+        if (quizMode === 'example' || quizMode === 'both') {
+          const exList = Array.isArray(p.examples) && p.examples.length > 0
+            ? p.examples
+            : (p.example_en ? [{ id: 'primary_' + p.id, en: p.example_en, jp: p.example_jp }] : []);
+          exList.forEach((ex) => {
+            if (ex.en && ex.jp) {
+              pool.push({ ...p, quizType: 'example', promptText: ex.jp, answerText: ex.en });
+            }
+          });
         }
       });
 
@@ -798,7 +854,7 @@
         showToast('AI生成エラー: ' + (err.message || err));
       };
 
-      const compactPool = sourcePool.map((p) => ({ japanese: p.japanese, english: p.english }));
+      const compactPool = sourcePool.map((p) => ({ id: p.id, japanese: p.japanese, english: p.english }));
       if (isGasEnv) {
         google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).generateAiDrills(compactPool);
       } else if (hasApiConfig()) {
@@ -981,7 +1037,14 @@
 
             ${item.note ? `<p class="text-xs text-t-muted pt-1">${escapeHtml(item.note)}</p>` : ''}
 
-            <div class="grid grid-cols-2 gap-2.5 pt-2">
+            <div class="pt-1">
+              <button id="btn-ai-save-example" type="button" ${item.savedAsExample ? 'disabled' : ''} class="w-full py-2 matte-btn-muted text-xs font-medium rounded-md transition flex items-center justify-center gap-1.5 ${item.savedAsExample ? 'opacity-60' : ''}">
+                <i data-lucide="${item.savedAsExample ? 'check' : 'bookmark-plus'}" class="w-3.5 h-3.5 text-accent"></i>
+                <span>${item.savedAsExample ? '例文に追加済み' : 'この文をフレーズの例文に追加'}</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
               <button id="btn-ai-regen" type="button" class="py-2.5 matte-btn-muted text-xs sm:text-sm font-medium rounded-md transition flex items-center justify-center gap-1.5">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5 text-accent"></i>
                 <span>新しい5問</span>
@@ -998,6 +1061,10 @@
         btnSpeakMain.addEventListener('click', () => speakEnglish(item.answerText, btnSpeakMain));
         if (autoPlayEnabled) speakEnglish(item.answerText, btnSpeakMain);
 
+        document.getElementById('btn-ai-save-example').addEventListener('click', () => {
+          if (item.savedAsExample) return;
+          saveAiDrillAsExample(item, trainingIndex);
+        });
         document.getElementById('btn-ai-regen').addEventListener('click', requestAiDrills);
         document.getElementById('btn-ai-next').addEventListener('click', () => {
           trainingIndex = (trainingIndex + 1) % trainingQueue.length;
@@ -1178,28 +1245,20 @@
             <span class="text-t-muted">${items.length}件</span>
           </div>
           <div class="-mx-4 sm:mx-0 divide-y divide-[var(--border-color)] border-y sm:border border-t-line sm:rounded-lg overflow-hidden">
-            ${items.map((item) => `
-              <div class="px-4 py-3.5 flex items-start justify-between gap-3" style="background-color: var(--bg-card);">
+            ${items.map((item) => {
+              const exCount = Array.isArray(item.examples) ? item.examples.length : (item.example_en ? 1 : 0);
+              return `
+              <div data-open-examples-id="${escapeHtml(item.id)}" class="dict-row-item px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:opacity-90 transition" style="background-color: var(--bg-card);">
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex items-center gap-2 text-[11px]">
                     <span style="${statusTextStyle(item.status)}" class="font-medium">${escapeHtml(item.status)}</span>
                     <span class="text-t-muted">・</span>
                     <span class="text-t-muted">復習 ${item.review_count}回</span>
+                    <span class="text-t-muted">・</span>
+                    <span class="text-accent">例文 ${exCount}件</span>
                   </div>
                   <p class="text-sm font-semibold text-t-primary break-words">${escapeHtml(item.english)}</p>
                   <p class="text-xs text-t-secondary break-words">${escapeHtml(item.japanese)}</p>
-                  ${item.example_en ? `
-                    <div class="mt-2 pt-2 border-t border-t-line flex items-start justify-between gap-2">
-                      <div class="space-y-0.5 min-w-0">
-                        <p class="text-xs text-t-primary break-words"><span class="text-[10px] text-accent mr-1">e.g.</span>${escapeHtml(item.example_en)}</p>
-                        ${item.example_jp ? `<p class="text-[11px] text-t-muted break-words">${escapeHtml(item.example_jp)}</p>` : ''}
-                      </div>
-                      <button type="button" data-speak-example-id="${escapeHtml(item.id)}" class="btn-dict-speak-ex shrink-0 w-7 h-7 rounded matte-btn-muted flex items-center justify-center transition" title="例文を再生">
-                        <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
-                      </button>
-                    </div>
-                  ` : ''}
-                  ${item.nuance_note ? `<p class="text-[11px] text-t-muted pt-1">${escapeHtml(item.nuance_note)}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button type="button" data-speak-id="${escapeHtml(item.id)}" class="btn-dict-speak w-8 h-8 rounded matte-btn-muted text-accent flex items-center justify-center transition" title="発音再生">
@@ -1210,29 +1269,31 @@
                   </button>
                 </div>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         </div>
       `).join('');
 
       lucide.createIcons();
 
+      container.querySelectorAll('.dict-row-item').forEach((row) => {
+        row.addEventListener('click', () => openExamplesModal(row.dataset.openExamplesId));
+      });
+
       container.querySelectorAll('.btn-dict-speak').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const item = phrases.find((p) => p.id === btn.dataset.speakId);
           if (item) speakEnglish(item.english, btn);
         });
       });
 
-      container.querySelectorAll('.btn-dict-speak-ex').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const item = phrases.find((p) => p.id === btn.dataset.speakExampleId);
-          if (item) speakEnglish(item.example_en, btn);
-        });
-      });
-
       container.querySelectorAll('.btn-dict-edit').forEach((btn) => {
-        btn.addEventListener('click', () => openEditModal(btn.dataset.editId));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openEditModal(btn.dataset.editId);
+        });
       });
     }
 
@@ -1342,6 +1403,125 @@
         renderDictionary();
       } else if (tab === 'dashboard') {
         renderDashboard();
+      }
+    }
+
+    function getPhraseExamples(item) {
+      if (Array.isArray(item.examples)) return item.examples;
+      const list = [];
+      if (item.example_en) list.push({ id: 'primary_' + item.id, en: item.example_en, jp: item.example_jp || '', isPrimary: true });
+      item.examples = list;
+      return list;
+    }
+
+    function openExamplesModal(id) {
+      const item = phrases.find((p) => p.id === id);
+      if (!item) return;
+      document.getElementById('ex-modal-phrase-id').value = item.id;
+      document.getElementById('ex-modal-category').textContent = item.category;
+      const stEl = document.getElementById('ex-modal-status');
+      stEl.textContent = item.status;
+      stEl.setAttribute('style', statusTextStyle(item.status));
+      document.getElementById('ex-modal-english').textContent = item.english;
+      document.getElementById('ex-modal-japanese').textContent = item.japanese;
+
+      const nuanceEl = document.getElementById('ex-modal-nuance');
+      if (item.nuance_note) {
+        nuanceEl.textContent = 'Note: ' + item.nuance_note;
+        nuanceEl.classList.remove('hidden');
+      } else {
+        nuanceEl.classList.add('hidden');
+      }
+
+      const exList = getPhraseExamples(item);
+      document.getElementById('ex-modal-count').textContent = `${exList.length}件`;
+      const listEl = document.getElementById('ex-modal-list');
+
+      if (exList.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-t-muted py-2">まだ例文がありません。下から追加できます。</p>`;
+      } else {
+        listEl.innerHTML = exList.map((ex) => `
+          <div class="rounded-md p-3 border border-t-line flex items-start justify-between gap-2" style="background-color: var(--bg-input);">
+            <div class="min-w-0 space-y-0.5">
+              <p class="text-xs sm:text-sm text-t-primary break-words">${escapeHtml(ex.en)}</p>
+              ${ex.jp ? `<p class="text-[11px] text-t-secondary break-words">${escapeHtml(ex.jp)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-ex-speak="${escapeHtml(ex.en)}" class="btn-ex-modal-item-speak w-7 h-7 rounded matte-btn-muted text-accent flex items-center justify-center transition" title="再生">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+              ${!ex.isPrimary ? `
+                <button type="button" data-ex-del-id="${escapeHtml(ex.id)}" class="btn-ex-modal-item-del w-7 h-7 rounded matte-btn-muted text-rose-500 flex items-center justify-center transition" title="削除">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('modal-examples').classList.remove('hidden');
+      lucide.createIcons();
+
+      listEl.querySelectorAll('.btn-ex-modal-item-speak').forEach((btn) => {
+        btn.addEventListener('click', () => speakEnglish(btn.dataset.exSpeak, btn));
+      });
+      listEl.querySelectorAll('.btn-ex-modal-item-del').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const exId = btn.dataset.exDelId;
+          item.examples = getPhraseExamples(item).filter((x) => x.id !== exId);
+          openExamplesModal(item.id);
+          renderDictionary();
+          showToast('例文を削除しました');
+          if (isGasEnv) {
+            google.script.run.deleteExample(exId);
+          } else if (hasApiConfig()) {
+            fetchGasPost('deleteExample', { exampleId: exId }).catch(() => showToast('削除の同期に失敗しました'));
+          }
+        });
+      });
+    }
+
+    function saveAiDrillAsExample(item, queueIdx) {
+      let target = phrases.find((p) => p.id === item.phrase_id);
+      if (!target && item.used_phrase) {
+        const needle = item.used_phrase.toLowerCase();
+        target = phrases.find((p) => p.english.toLowerCase().includes(needle) || needle.includes(p.english.toLowerCase()));
+      }
+      if (!target) {
+        showToast('紐づける元フレーズが見つかりませんでした');
+        return;
+      }
+
+      const btn = document.getElementById('btn-ai-save-example');
+      if (btn) btn.disabled = true;
+
+      const onSaved = (createdEx) => {
+        const list = getPhraseExamples(target);
+        list.push(createdEx || { id: 'ex_' + Date.now(), en: item.answerText, jp: item.promptText, isPrimary: false });
+        item.savedAsExample = true;
+        if (aiDrills[queueIdx]) aiDrills[queueIdx].savedAsExample = true;
+        showToast(`「${target.english}」の例文に追加しました`);
+        renderTraining();
+      };
+
+      if (isGasEnv) {
+        google.script.run
+          .withSuccessHandler(onSaved)
+          .withFailureHandler((err) => {
+            if (btn) btn.disabled = false;
+            showToast('保存エラー: ' + (err.message || err));
+          })
+          .addExample(target.id, item.answerText, item.promptText);
+      } else if (hasApiConfig()) {
+        fetchGasPost('addExample', { phraseId: target.id, en: item.answerText, jp: item.promptText })
+          .then(onSaved)
+          .catch((err) => {
+            if (btn) btn.disabled = false;
+            showToast('保存エラー: ' + (err.message || err));
+          });
+      } else {
+        onSaved(null);
       }
     }
 
@@ -1626,6 +1806,55 @@
           e.target.reset();
           showToast('フレーズを登録しました（未保存）');
           switchTab('training');
+        }
+      });
+
+      document.getElementById('btn-close-ex-modal').addEventListener('click', () => {
+        document.getElementById('modal-examples').classList.add('hidden');
+      });
+      document.getElementById('btn-ex-modal-speak').addEventListener('click', (e) => {
+        const id = document.getElementById('ex-modal-phrase-id').value;
+        const item = phrases.find((p) => p.id === id);
+        if (item) speakEnglish(item.english, e.currentTarget);
+      });
+      document.getElementById('add-example-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const phraseId = document.getElementById('ex-modal-phrase-id').value;
+        const en = document.getElementById('input-new-ex-en').value.trim();
+        const jp = document.getElementById('input-new-ex-jp').value.trim();
+        const target = phrases.find((p) => p.id === phraseId);
+        if (!target || !en) return;
+
+        const btn = document.getElementById('btn-submit-new-ex');
+        btn.disabled = true;
+
+        const onAdded = (created) => {
+          btn.disabled = false;
+          getPhraseExamples(target).push(created || { id: 'ex_' + Date.now(), en, jp, isPrimary: false });
+          document.getElementById('input-new-ex-en').value = '';
+          document.getElementById('input-new-ex-jp').value = '';
+          openExamplesModal(phraseId);
+          renderDictionary();
+          showToast('例文を追加しました');
+        };
+
+        if (isGasEnv) {
+          google.script.run
+            .withSuccessHandler(onAdded)
+            .withFailureHandler((err) => {
+              btn.disabled = false;
+              showToast('保存エラー: ' + (err.message || err));
+            })
+            .addExample(phraseId, en, jp);
+        } else if (hasApiConfig()) {
+          fetchGasPost('addExample', { phraseId, en, jp })
+            .then(onAdded)
+            .catch((err) => {
+              btn.disabled = false;
+              showToast('保存エラー: ' + (err.message || err));
+            });
+        } else {
+          onAdded(null);
         }
       });
 
