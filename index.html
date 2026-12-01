@@ -254,12 +254,8 @@
     <!-- View 3: Add Phrase -->
     <section id="view-add" class="hidden">
       <div class="matte-card rounded-lg p-5 sm:p-6">
-        <div class="flex items-center justify-between mb-5">
+        <div class="mb-5">
           <h2 class="text-sm font-semibold text-t-primary">新規フレーズ登録</h2>
-          <button id="btn-open-category-modal" type="button" class="text-xs text-accent hover:underline inline-flex items-center gap-1">
-            <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
-            <span>カテゴリ追加</span>
-          </button>
         </div>
 
         <form id="add-phrase-form" class="space-y-4">
@@ -1904,7 +1900,6 @@
         document.getElementById('modal-category').classList.remove('hidden');
         setTimeout(() => document.getElementById('input-new-category').focus(), 50);
       };
-      document.getElementById('btn-open-category-modal').addEventListener('click', openCatModal);
       document.getElementById('btn-inline-add-category').addEventListener('click', openCatModal);
       document.getElementById('btn-close-cat-modal').addEventListener('click', () => {
         document.getElementById('modal-category').classList.add('hidden');
